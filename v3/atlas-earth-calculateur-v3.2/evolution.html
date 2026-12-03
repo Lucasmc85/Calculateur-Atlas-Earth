@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Évolution – Calculateur Atlas Earth</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌍</text></svg>">
+</head>
+<body data-page="evolution">
+<header class="barre"><button id="btn-menu" aria-label="Ouvrir ou fermer le menu">☰</button><h1>🌍 Calculateur Atlas Earth</h1><div class="outils" id="outils"></div></header>
+<div class="corps">
+<aside id="menu"><nav id="nav"></nav></aside>
+<main>
+<div class="carte">
+  <h2>📈 Évolution de mon compte</h2>
+  <p class="gris">Chaque fois que tu modifies tes parcelles ou tes badges, un point est ajouté ici avec la date. Le revenu mensuel est calculé sans boost vidéo. Passe la souris sur un point pour voir le détail.</p>
+  <div id="graphe"></div>
+  <div id="resume-evol" style="margin-top:12px"></div>
+</div>
+<div class="carte">
+  <h2>🗂️ Mes points</h2>
+  <div id="liste-points"></div>
+  <p><button id="btn-point">📍 Ajouter un point maintenant</button> <button id="btn-dernier">↩️ Supprimer le dernier</button> <button id="btn-vider">🧹 Tout effacer</button></p>
+</div>
+</main>
+</div>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

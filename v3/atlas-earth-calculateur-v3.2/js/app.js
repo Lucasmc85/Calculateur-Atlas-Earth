@@ -1,0 +1,710 @@
+// ===== État du site, sauvegardé dans le navigateur =====
+let etat = { n: { commune: 0, rare: 0, epique: 0, legendaire: 0 }, badges: 0, mult: 1, heures: 3, auto: true, prix: 100, gratuites: 0, badgesGratuits: 0, ameliorees: 0, eur: 1.11, menu: null, investi: 0, retire: 0, curseur: true, noel: false, argent: true, simRarete: "commune", simNb: 10, simBadges: 0, loyerActuel: 0, loyerDate: null, objectif: 5, historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50 };
+try {
+  const t = localStorage.getItem("ae-calc");
+  if (t) etat = Object.assign(etat, JSON.parse(t));
+} catch (e) {}
+function sauver() { try { localStorage.setItem("ae-calc", JSON.stringify(etat)); } catch (e) {} }
+
+// ===== Petites fonctions utiles =====
+const $ = s => document.querySelector(s);
+
+function fmt(v) {
+  if (!v) return "0";
+  const d = v >= 100 ? 2 : v >= 1 ? 4 : v >= 0.01 ? 6 : v >= 1e-4 ? 8 : 11;
+  return v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: d });
+}
+const usd = v => fmt(v) + " $";
+
+function nbParcelles() { return Object.values(etat.n).reduce((a, b) => a + (+b || 0), 0); }
+
+function bonusBadges(b) {
+  let r = 0;
+  for (const [seuil, bonus] of PALIERS_BADGES) if (b >= seuil) r = bonus;
+  return r;
+}
+
+// Multiplicateur de boost : tableau "Boost vidéo" (France) ou valeur saisie à la main
+function multiplicateur() {
+  if (etat.auto) {
+    const n = nbParcelles();
+    for (const p of PALIERS_BOOST)
+      if (n >= p[0] && (p[1] === null || n <= p[1])) return p[2];
+  }
+  return +etat.mult || 1;
+}
+
+// Loyer de base par seconde (avec bonus des badges), sans boost
+function loyerBase() {
+  let somme = 0;
+  for (const k in TAUX) somme += (+etat.n[k] || 0) * TAUX[k];
+  return somme * (1 + bonusBadges(+etat.badges || 0));
+}
+
+// Revenu sur 24 h avec h heures de boost
+function parJour(base, m, h) { return base * (86400 - 3600 * h) + base * m * 3600 * h; }
+
+// Super Rent Boost : jours d’event par mois, et revenu moyen d’une journée avec les events
+function srbJoursBrut() { return Math.min(30, (+etat.srbEvents || 0) * (+etat.srbDuree || 0) / 24); }
+function jourMoyen(base, m, h) {
+  const dj = etat.srbActif ? srbJoursBrut() : 0;
+  if (!dj) return parJour(base, m, h);
+  const srb = parJour(base, +etat.srbMult || 50, Math.min(24, +etat.srbHeures || 0));
+  return ((30 - dj) * parJour(base, m, h) + dj * srb) / 30;
+}
+
+// Construit un tableau HTML. "choisi" = numéro de la ligne à surligner
+function tableau(entetes, lignes, choisi) {
+  let html = "<div class='defile'><table><tr>" + entetes.map(e => "<th>" + e + "</th>").join("") + "</tr>";
+  lignes.forEach((l, i) => {
+    html += "<tr" + (i === choisi ? " class='choisi'" : "") + ">" + l.map(c => "<td>" + c + "</td>").join("") + "</tr>";
+  });
+  return html + "</table></div>";
+}
+
+// Relie un champ <input id=...> à etat[cle]
+function lierChamp(id, cle, apres) {
+  const el = $("#" + id);
+  el.value = etat[cle];
+  el.addEventListener("input", () => { etat[cle] = Math.max(0, +el.value || 0); sauver(); apres(); });
+}
+function lierHeures(apres) {
+  const el = $("#heures");
+  el.value = etat.heures; $("#hv").textContent = etat.heures;
+  el.addEventListener("input", () => { etat.heures = +el.value; $("#hv").textContent = el.value; sauver(); apres(); });
+}
+
+// Cases de l’échelle de comparaison : tous les 4 h, plus la valeur choisie
+function etapesBoost(h) {
+  const l = [0, 4, 8, 12, 16, 20, 24];
+  if (!l.includes(h)) l.push(h);
+  return l.sort((x, y) => x - y);
+}
+
+// Case « calcul automatique du multiplicateur »
+function lierAuto(apres) {
+  const el = $("#auto");
+  el.checked = etat.auto;
+  const maj = () => { const m = $("#mult"); if (m) m.disabled = etat.auto; };
+  maj();
+  el.addEventListener("change", () => { etat.auto = el.checked; sauver(); maj(); apres(); });
+}
+
+// ===== Page : Mes stats =====
+function initStats() {
+  const resume = () => {
+    const base = loyerBase(), m = multiplicateur();
+    $("#resume").innerHTML = "<div class='grille'>" +
+      "<div><div class='gris'>🌍 Parcelles</div><div class='gros'>" + nbParcelles() + "</div></div>" +
+      "<div><div class='gris'>🏅 Bonus badges</div><div class='gros'>+" + Math.round(bonusBadges(+etat.badges || 0) * 100) + " %</div></div>" +
+      "<div><div class='gris'>🚀 Multiplicateur utilisé</div><div class='gros'>×" + fmt(m) + "</div></div>" +
+      "<div><div class='gris'>💰 Par jour (" + etat.heures + " h de boost" + (etat.srbActif ? " + SRB" : "") + ")</div><div class='gros'>" + usd(jourMoyen(base, m, etat.heures)) + "</div></div></div>";
+  };
+  for (const k in TAUX) {
+    const el = $("#n-" + k);
+    el.value = etat.n[k];
+    el.addEventListener("input", () => { etat.n[k] = Math.max(0, +el.value || 0); sauver(); resume(); planifierPoint(); });
+  }
+  lierChamp("badges", "badges", () => { resume(); planifierPoint(); });
+  lierChamp("mult", "mult", resume);
+  lierAuto(resume);
+  lierHeures(resume);
+  enregistrerPoint();
+  resume();
+}
+
+// ===== Page : Revenus =====
+function initRevenus() {
+  const afficher = () => {
+    const base = loyerBase(), m = multiplicateur(), h = etat.heures;
+    const jour = jourMoyen(base, m, h), moy = jour / 86400;
+    $("#t-base").innerHTML = tableau(["", "Par seconde", "Par minute", "Par heure"], [
+      ["Sans boost", usd(base), usd(base * 60), usd(base * 3600)],
+      ["Pendant un boost (×" + fmt(m) + ")", usd(base * m), usd(base * m * 60), usd(base * m * 3600)]
+    ]);
+    $("#t-moy").innerHTML = tableau(["Moyenne", "Seconde", "Minute", "Heure", "Jour", "Mois (30 j)", "An"], [
+      ["Avec " + h + " h de boost/jour" + (etat.srbActif ? " + SRB" : ""), usd(moy), usd(moy * 60), usd(moy * 3600), usd(jour), usd(jour * 30), usd(jour * 365)]
+    ]);
+    const lignes = etapesBoost(h).map(x => {
+      const d = parJour(base, m, x);
+      return [x + " h", usd(d / 86400), usd(d), usd(d * 30), usd(d * 365), base ? "+" + fmt((d / (base * 86400) - 1) * 100) + " %" : "0"];
+    });
+    $("#t-comp").innerHTML = tableau(["Boost/jour", "Par seconde", "Par jour", "Par mois", "Par an", "Gain"], lignes, etapesBoost(h).indexOf(h));
+    afficherSrb();
+  };
+  // Tableau des scénarios Super Rent Boost
+  const afficherSrb = () => {
+    const base = loyerBase(), m = multiplicateur(), normal = parJour(base, m, etat.heures);
+    const dj = srbJoursBrut(), mult = +etat.srbMult || 50, duree = +etat.srbDuree || 0;
+    const liste = [0, 2, 4, 6, 8, 12, 16, 24];
+    if (!liste.includes(+etat.srbHeures)) liste.push(+etat.srbHeures);
+    liste.sort((a, b) => a - b);
+    const lignes = liste.map(hs => {
+      const jourSrb = parJour(base, mult, hs), mois = (30 - dj) * normal + dj * jourSrb;
+      return [hs + " h", usd((jourSrb - normal) * duree / 24), usd(mois), usd(mois * 365 / 30)];
+    });
+    $("#t-srb").innerHTML = tableau(["Boost par jour pendant un event", "Gain d’un event", "Par mois", "Par an"], lignes, liste.indexOf(+etat.srbHeures));
+  };
+  for (const id of ["srbEvents", "srbDuree", "srbMult"]) lierChamp(id, id, afficher);
+  const sl = $("#srbHeures");
+  sl.value = etat.srbHeures; $("#srbhv").textContent = etat.srbHeures;
+  sl.addEventListener("input", () => { etat.srbHeures = +sl.value; $("#srbhv").textContent = sl.value; sauver(); afficher(); });
+  const ck = $("#srbActif");
+  ck.checked = etat.srbActif;
+  ck.addEventListener("change", () => { etat.srbActif = ck.checked; sauver(); afficher(); });
+  lierHeures(afficher);
+  afficher();
+}
+
+// ===== Page : Boost vidéo =====
+function initBoost() {
+  const afficher = () => {
+    const n = nbParcelles();
+    $("#paliers-boost").innerHTML = PALIERS_BOOST.map(p => {
+      const actif = n >= p[0] && (p[1] === null || n <= p[1]);
+      return "<tr" + (actif ? " class='choisi'" : "") + "><td>" + p[0] + (p[1] === null ? " et plus" : " à " + p[1]) +
+        "</td><td>" + p[2] + "x</td><td>" + p[3] + "</td></tr>";
+    }).join("");
+    $("#nb-parcelles").textContent = n;
+    $("#mult-actuel").textContent = "×" + fmt(multiplicateur());
+  };
+  lierAuto(afficher);
+  afficher();
+}
+
+// ===== Page : Badges =====
+function initBadges() {
+  const afficher = () => {
+    const b = +etat.badges || 0;
+    $("#bonus").textContent = "+" + Math.round(bonusBadges(b) * 100) + " %";
+    const suivant = PALIERS_BADGES.find(p => p[0] > b);
+    $("#prochain").textContent = suivant
+      ? "Prochain palier : " + suivant[0] + " badges (+" + Math.round(suivant[1] * 100) + " %), soit " + (suivant[0] - b) + " badge(s) de plus : " + (suivant[0] - b) * 200 + " Atlas Bucks (environ " + fmt((suivant[0] - b) * 200 / 25) + " $)."
+      : "Palier maximum atteint (+25 %).";
+  };
+  lierChamp("badges", "badges", () => { afficher(); planifierPoint(); });
+  afficher();
+}
+
+// ===== Page : Infos =====
+function initInfos() {
+  $("#taux").innerHTML = Object.keys(TAUX).map(k =>
+    "<tr><td>" + NOMS[k] + "</td><td>" + TAUX[k].toFixed(10) + " $</td><td>" + usd(TAUX[k] * 86400) + "</td><td>" + usd(TAUX[k] * 31536000) + "</td></tr>").join("");
+}
+
+// ===== Calculs communs aux pages Mon compte et Euros =====
+const n1 = v => v.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+function duree(sec) {
+  if (!isFinite(sec) || sec <= 0) return "—";
+  if (sec < 60) return n1(sec) + " s";
+  if (sec < 3600) return n1(sec / 60) + " min";
+  if (sec < 86400) return n1(sec / 3600) + " h";
+  if (sec < 31536000) return n1(sec / 86400) + " jours";
+  return n1(sec / 31536000) + " ans";
+}
+function bilan() {
+  const n = nbParcelles(), base = loyerBase(), m = multiplicateur(), h = etat.heures;
+  const jour = jourMoyen(base, m, h);
+  let brut = 0;
+  for (const k in TAUX) brut += (+etat.n[k] || 0) * TAUX[k];
+  const nbParc = Math.max(0, n - (+etat.gratuites || 0));
+  const nbBadg = Math.max(0, (+etat.badges || 0) - (+etat.badgesGratuits || 0));
+  const abParcelles = nbParc * (+etat.prix || 0);
+  const abBadges = nbBadg * COUT_BADGE;
+  const abUp = (+etat.ameliorees || 0) * COUT_LEGENDAIRE;
+  const ab = abParcelles + abBadges + abUp;
+  const gainBoost = (jour - base * 86400) * 365;
+  const gainBadges = (base - brut) * 86400 * 365;
+  return { n, base, m, h, jour, brut, nbParc, nbBadg, abParcelles, abBadges, abUp, ab, gainBoost, gainBadges };
+}
+const tuile = (titre, valeur, gros, extra) => "<div class='tuile'><div class='gris'>" + titre + "</div><div class='" + (gros ? "enorme" : "gros") + (extra ? " " + extra : "") + "'>" + valeur + "</div></div>";
+
+// ===== Page : Mon compte =====
+function initCompte() {
+  const afficher = () => {
+    const b = bilan(), moy = b.jour / 86400, euros365 = b.jour * 365;
+    $("#t-depenses").innerHTML = tableau(["Poste", "Quantité", "Atlas Bucks"], [
+      ["Parcelles achetées", n1(b.nbParc), n1(b.abParcelles)],
+      ["Badges achetés", n1(b.nbBadg), n1(b.abBadges)],
+      ["Améliorations Légendaire", n1(+etat.ameliorees || 0), n1(b.abUp)],
+      ["<b>Total</b>", "", "<b>" + n1(b.ab) + "</b>"]
+    ]);
+    $("#valeur").innerHTML = "<div class='grille'>" +
+      tuile("🪙 Atlas Bucks investis", n1(b.ab)) +
+      tuile("💎 Valeur (loyer converti, 0,04 $/AB)", usd(b.ab * AB_USD_BAS)) +
+      tuile("💎 Valeur (achat, environ 0,05 $/AB)", usd(b.ab * AB_USD_HAUT)) +
+      tuile("⏳ Remboursé en (achat)", duree(euros365 ? b.ab * AB_USD_HAUT / euros365 * 31536000 : 0)) + "</div>";
+    const investi = +etat.investi || 0, retire = +etat.retire || 0, benefice = retire - investi;
+    const sg = v => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(Math.abs(v)) + " €";
+    $("#bilan-argent").innerHTML = "<div class='grille'>" +
+      tuile("📥 Investi", fmt(investi) + " €") + tuile("📤 Retiré", fmt(retire) + " €") +
+      tuile("🏆 Bénéfice", sg(benefice), true, benefice < 0 ? "neg" : "") + "</div>" +
+      "<p class='gris'>Bénéfice = argent retiré − argent investi.</p>";
+    const part = b.jour ? (b.jour - b.base * 86400) / b.jour * 100 : 0;
+    const lege = b.n ? (+etat.n.legendaire || 0) / b.n * 100 : 0;
+    const li = [
+      "Pendant que tu lis cette page (30 s), tu gagnes <b>" + usd(moy * 30) + "</b>.",
+      "Chaque jour, ton loyer vaut <b>" + n1(b.jour * 25) + " Atlas Bucks</b> (" + n1(b.jour * 25 * 30) + " par mois).",
+      "Gagner 1 Atlas Buck te prend <b>" + duree(AB_USD_BAS / moy) + "</b>.",
+      "Ton loyer seul te paie une parcelle de plus tous les <b>" + duree((+etat.prix || 0) * AB_USD_BAS / moy) + "</b>.",
+      "Le boost ajoute <b>" + usd(b.gainBoost) + "</b> par an, soit " + n1(part) + " % de tes revenus.",
+      "Tes badges te rapportent <b>" + usd(b.gainBadges) + "</b> par an (hors boost).",
+      n1(lege) + " % de tes parcelles sont légendaires.",
+      "Gagner 100 $ te prendrait <b>" + duree(100 / moy) + "</b>."
+    ];
+    $("#infos-compte").innerHTML = li.map(x => "<li>" + x + "</li>").join("");
+  };
+  for (const id of ["prix", "gratuites", "badgesGratuits", "ameliorees", "investi", "retire"]) lierChamp(id, id, afficher);
+  afficher();
+
+  // --- Objectif de retrait : loyer estimé en direct ---
+  const afficherObj = () => {
+    const b = bilan(), moy = b.jour / 86400, obj = +etat.objectif || 0, t = +etat.eur || 1.11;
+    const depuis = etat.loyerDate ? (Date.now() - new Date(etat.loyerDate).getTime()) / 1000 : 0;
+    const est = (+etat.loyerActuel || 0) + moy * depuis;
+    const pct = obj ? Math.min(100, est / obj * 100) : 0, reste = Math.max(0, obj - est);
+    let msg;
+    if (!obj) msg = "Choisis un objectif.";
+    else if (est >= obj) msg = "🎉 <b>Objectif atteint !</b> Tu peux passer à l’action dans l’app.";
+    else if (!moy) msg = "Saisis tes parcelles dans Mes stats pour estimer la date.";
+    else {
+      const sec = reste / moy;
+      msg = "Il te reste " + usd(reste) + " : <b>" + duree(sec) + "</b> d’attente" +
+        (sec < 3.15e9 ? ", soit le <b>" + dateFr(new Date(Date.now() + sec * 1000).toISOString()) + "</b>." : ".");
+    }
+    $("#obj-resultat").innerHTML = "<div class='jauge'><div style='width:" + pct + "%'></div></div>" +
+      "<p>💰 Loyer estimé : <b>" + usd(est) + "</b> sur " + usd(obj) + " (" + n1(pct) + " %, environ " + fmt(obj / t) + " €)</p><p>" + msg + "</p>" +
+      (etat.loyerDate ? "<p class='gris'>Loyer saisi le " + dateFr(etat.loyerDate) + " à " + heureFr(etat.loyerDate) + ".</p>" : "");
+  };
+  const champ = $("#loyerActuel");
+  champ.value = etat.loyerActuel;
+  champ.addEventListener("input", () => { etat.loyerActuel = Math.max(0, +champ.value || 0); etat.loyerDate = new Date().toISOString(); sauver(); afficherObj(); });
+  lierChamp("objectif", "objectif", afficherObj);
+  $("#btn-obj1").addEventListener("click", () => { etat.objectif = 1; $("#objectif").value = 1; sauver(); afficherObj(); });
+  $("#btn-obj5").addEventListener("click", () => { etat.objectif = 5; $("#objectif").value = 5; sauver(); afficherObj(); });
+  $("#btn-zero").addEventListener("click", () => { etat.loyerActuel = 0; etat.loyerDate = new Date().toISOString(); champ.value = 0; sauver(); afficherObj(); });
+  afficherObj();
+  setInterval(afficherObj, 1000);
+}
+
+// ===== Page : Euros =====
+function initEuros() {
+  const afficher = () => {
+    const t = +etat.eur || 1.11, b = bilan(), e = v => fmt(v / t) + " €";
+    $("#gros").innerHTML = tuile("📅 Par jour", e(b.jour), true) + tuile("🗓️ Par mois (30 j)", e(b.jour * 30), true) + tuile("📆 Par an", e(b.jour * 365), true);
+    $("#autres").innerHTML =
+      tuile("💎 Valeur du compte (achat)", e(b.ab * AB_USD_HAUT)) +
+      tuile("🪙 Atlas Bucks investis", n1(b.ab)) +
+      tuile("⏳ Remboursé en", duree(b.jour ? b.ab * AB_USD_HAUT / (b.jour * 365) * 31536000 : 0)) +
+      tuile("🚀 Gain du boost par an", e(b.gainBoost)) +
+      tuile("🏅 Gain des badges par an", e(b.gainBadges));
+    const moy = b.jour / 86400;
+    $("#t-eur").innerHTML = tableau(["Moyenne", "Seconde", "Minute", "Heure", "Jour", "Mois", "An"], [
+      ["Avec " + b.h + " h de boost/jour", e(moy), e(moy * 60), e(moy * 3600), e(b.jour), e(b.jour * 30), e(b.jour * 365)]]);
+  };
+  lierChamp("eur", "eur", afficher);
+  afficher();
+}
+
+// ===== Historique : un point à chaque changement de parcelles ou de badges =====
+let minuterie = null;
+function enregistrerPoint(force) {
+  const p = { d: new Date().toISOString(), n: nbParcelles(), m: loyerBase() * 86400 * 30 };
+  if (!p.n) return;
+  const h = etat.historique, dernier = h[h.length - 1];
+  if (!force && dernier && dernier.n === p.n && Math.abs(dernier.m - p.m) < 1e-9) return;
+  h.push(p);
+  sauver();
+}
+function planifierPoint() { clearTimeout(minuterie); minuterie = setTimeout(() => enregistrerPoint(), 1500); }
+const zero = v => String(v).padStart(2, "0");
+const dateFr = iso => { const d = new Date(iso); return zero(d.getDate()) + "/" + zero(d.getMonth() + 1) + "/" + d.getFullYear(); };
+const heureFr = iso => { const d = new Date(iso); return zero(d.getHours()) + ":" + zero(d.getMinutes()); };
+
+// Graphique SVG : revenu mensuel (vert, axe de gauche) et parcelles (bleu, axe de droite)
+function graphe(pts) {
+  const W = 640, H = 300, g = 58, d = 44, haut = 34, bas = 44, L = W - g - d, Hc = H - haut - bas;
+  const maxM = Math.max(...pts.map(p => p.m)) || 1, maxN = Math.max(...pts.map(p => p.n)) || 1;
+  const x = i => pts.length === 1 ? g + L / 2 : g + L * i / (pts.length - 1);
+  const yM = v => haut + Hc - Hc * v / maxM, yN = v => haut + Hc - Hc * v / maxN;
+  let s = "<svg viewBox='0 0 " + W + " " + H + "' style='width:100%;height:auto' role='img' aria-label='Évolution des parcelles et du revenu mensuel'>";
+  for (let k = 0; k <= 4; k++) {
+    const y = haut + Hc - Hc * k / 4;
+    s += "<line x1='" + g + "' x2='" + (W - d) + "' y1='" + y + "' y2='" + y + "' stroke='#c6dacb'/>" +
+      "<text x='" + (g - 6) + "' y='" + (y + 4) + "' font-size='11' text-anchor='end' fill='#2f9e62'>" + (maxM * k / 4).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $</text>" +
+      "<text x='" + (W - d + 6) + "' y='" + (y + 4) + "' font-size='11' fill='#1c6fb0'>" + Math.round(maxN * k / 4) + "</text>";
+  }
+  const ligne = f => pts.map((p, i) => x(i) + "," + f(p)).join(" ");
+  s += "<polyline points='" + ligne(p => yN(p.n)) + "' fill='none' stroke='#1c6fb0' stroke-width='2.5' stroke-dasharray='6 4'/>";
+  s += "<polyline points='" + ligne(p => yM(p.m)) + "' fill='none' stroke='#2f9e62' stroke-width='3'/>";
+  pts.forEach((p, i) => {
+    const info = dateFr(p.d) + " : " + p.n + " parcelles, " + usd(p.m) + " par mois";
+    s += "<circle cx='" + x(i) + "' cy='" + yM(p.m) + "' r='5' fill='#2f9e62' stroke='#f4f7ef' stroke-width='2'><title>" + info + "</title></circle>" +
+      "<circle cx='" + x(i) + "' cy='" + yN(p.n) + "' r='4' fill='#1c6fb0' stroke='#f4f7ef' stroke-width='1.5'><title>" + info + "</title></circle>";
+  });
+  const pas = Math.max(1, Math.ceil(pts.length / 6));
+  pts.forEach((p, i) => {
+    if (i % pas === 0 || i === pts.length - 1)
+      s += "<text x='" + x(i) + "' y='" + (H - bas + 18) + "' font-size='11' text-anchor='middle' fill='#5d6e64'>" + dateFr(p.d).slice(0, 5) + "</text>";
+  });
+  s += "<text x='" + g + "' y='16' font-size='12' fill='#2f9e62' font-weight='600'>● Revenu mensuel sans boost ($)</text>" +
+       "<text x='" + (g + 260) + "' y='16' font-size='12' fill='#1c6fb0' font-weight='600'>● Parcelles</text></svg>";
+  return s;
+}
+
+// ===== Page : Évolution =====
+function initEvolution() {
+  const afficher = () => {
+    const h = etat.historique;
+    if (!h.length) {
+      $("#graphe").innerHTML = "<p class='gris'>Pas encore de point. Va sur « Mes stats » et saisis tes parcelles : le premier point se crée tout seul.</p>";
+      $("#resume-evol").innerHTML = ""; $("#liste-points").innerHTML = "";
+      return;
+    }
+    $("#graphe").innerHTML = graphe(h);
+    const p0 = h[0], p1 = h[h.length - 1], hausse = p0.m ? (p1.m / p0.m - 1) * 100 : 0;
+    $("#resume-evol").innerHTML = "<div class='grille'>" +
+      tuile("📅 Depuis le", dateFr(p0.d)) + tuile("🌍 Parcelles ajoutées", (p1.n >= p0.n ? "+" : "") + n1(p1.n - p0.n)) +
+      tuile("💰 Revenu mensuel actuel", usd(p1.m)) + tuile("📈 Hausse du revenu", (hausse >= 0 ? "+" : "") + n1(hausse) + " %") + "</div>";
+    const lignes = h.map((p, i) => [dateFr(p.d) + " " + heureFr(p.d), n1(p.n), usd(p.m),
+      i ? (p.n - h[i - 1].n >= 0 ? "+" : "") + n1(p.n - h[i - 1].n) : "—",
+      "<button data-sup='" + i + "' title='Supprimer ce point'>🗑️</button>"]).reverse();
+    $("#liste-points").innerHTML = tableau(["Date", "Parcelles", "Revenu mensuel", "Écart", ""], lignes);
+  };
+  $("#liste-points").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || b.dataset.sup === undefined) return;
+    etat.historique.splice(+b.dataset.sup, 1); sauver(); afficher();
+  });
+  $("#btn-point").addEventListener("click", () => { enregistrerPoint(true); afficher(); });
+  $("#btn-dernier").addEventListener("click", () => { etat.historique.pop(); sauver(); afficher(); });
+  $("#btn-vider").addEventListener("click", () => { if (confirm("Effacer tout l’historique ?")) { etat.historique = []; sauver(); afficher(); } });
+  afficher();
+}
+
+// ===== Curseur Atlas : globe (normal) et pièce d’or (sur les boutons) =====
+const SVG_ARBRE = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M16 3l-9 11h5l-7 9h8v4h6v-4h8l-7-9h5z' fill='#1e8a4a' stroke='#0f5d2e' stroke-width='1.5' stroke-linejoin='round'/><rect x='14' y='27' width='4' height='3' fill='#7a4a21'/><path d='M16 0.5l1.4 3 3.2.4-2.4 2.2.7 3.2L16 7.700 13.100 9.300l.7-3.200-2.400-2.200 3.200-.4z' fill='#ffd54a' stroke='#c98f10' stroke-width='.6'/><circle cx='13' cy='16' r='1.7' fill='#e53935'/><circle cx='19' cy='20' r='1.7' fill='#ffd54a'/><circle cx='12' cy='22' r='1.5' fill='#4da6ff'/></svg>";
+const SVG_CADEAU = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><rect x='5' y='13' width='22' height='15' rx='2' fill='#e53935' stroke='#a3201d' stroke-width='1.5'/><rect x='3' y='9' width='26' height='6' rx='2' fill='#ef5350' stroke='#a3201d' stroke-width='1.5'/><rect x='14' y='9' width='4' height='19' fill='#ffd54a'/><path d='M16 9c-5-6-10-1-5 0M16 9c5-6 10-1 5 0' fill='none' stroke='#ffd54a' stroke-width='2.5' stroke-linecap='round'/></svg>";
+const SVG_GLOBE = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><circle cx='16' cy='16' r='13' fill='#1c8a8f' stroke='#fff' stroke-width='2'/><path d='M9 12c3-4 7-3 8 0s-2 4-4 4-5 2-4-4z' fill='#7ddc9c'/><path d='M18 20c3-1 6 0 6 3s-4 3-6 1z' fill='#7ddc9c'/><path d='M20 8c2 0 4 1 4 3s-3 2-4 0z' fill='#7ddc9c'/><circle cx='16' cy='16' r='13' fill='none' stroke='#2f9e62' stroke-width='1'/></svg>";
+const SVG_PIECE = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><circle cx='16' cy='16' r='13' fill='#f5c542' stroke='#c98f10' stroke-width='2'/><circle cx='16' cy='16' r='9' fill='none' stroke='#e0a820' stroke-width='1.5'/><text x='16' y='21' font-size='14' font-weight='bold' text-anchor='middle' fill='#8a5a00' font-family='Arial,sans-serif'>$</text></svg>";
+(function () {
+  const u = s => "url(\"data:image/svg+xml," + encodeURIComponent(s) + "\")";
+  const c = "html.curseur-atlas", cn = "html.curseur-atlas.noel";
+  const st = document.createElement("style");
+  st.textContent = c + "," + c + " *{cursor:" + u(SVG_GLOBE) + " 16 16,auto!important}" +
+    c + " a," + c + " a *," + c + " button," + c + " button *," + c + " label," + c + " label *," + c + " input[type=range]," + c + " input[type=checkbox]{cursor:" + u(SVG_PIECE) + " 16 16,pointer!important}" +
+    c + " input[type=number]{cursor:text!important}" +
+    cn + "," + cn + " *{cursor:" + u(SVG_ARBRE) + " 16 3,auto!important}" +
+    cn + " a," + cn + " a *," + cn + " button," + cn + " button *," + cn + " label," + cn + " label *," + cn + " input[type=range]," + cn + " input[type=checkbox]{cursor:" + u(SVG_CADEAU) + " 16 16,pointer!important}";
+  document.head.appendChild(st);
+})();
+function appliquerCurseur() {
+  document.documentElement.classList.toggle("curseur-atlas", !!etat.curseur);
+  const b = $("#btn-curseur");
+  if (b) {
+    b.setAttribute("aria-pressed", etat.curseur ? "true" : "false");
+    b.title = etat.curseur ? "Curseur Atlas activé : clique pour revenir au curseur normal" : "Curseur normal : clique pour activer le curseur Atlas";
+  }
+}
+// Animation au clic : anneau doré + pièces et pousses qui s’envolent
+document.addEventListener("click", e => {
+  if (!etat.curseur || !e.detail) return;
+  const fx = document.createElement("div");
+  fx.className = "fx";
+  fx.style.left = e.clientX + "px"; fx.style.top = e.clientY + "px";
+  let h = "<span class='anneau'></span>";
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI * 2 * i / 7 + Math.random() * 0.5, r = 38 + Math.random() * 28;
+    h += "<span class='piece' style='--dx:" + Math.round(Math.cos(a) * r) + "px;--dy:" + Math.round(Math.sin(a) * r) + "px'>" + (etat.noel ? ["❄️", "⭐", "🎁"][i % 3] : (i % 3 === 0 ? "🌱" : "🪙")) + "</span>";
+  }
+  fx.innerHTML = h;
+  document.body.appendChild(fx);
+  setTimeout(() => fx.remove(), 800);
+});
+
+// ===== Page : Simulateur d’achat =====
+function multPourN(n) {
+  if (etat.auto) for (const p of PALIERS_BOOST) if (n >= p[0] && (p[1] === null || n <= p[1])) return p[2];
+  return +etat.mult || 1;
+}
+// Revenu d’un compte « imaginaire » : nObj = parcelles par rareté
+function simul(nObj, badges) {
+  let tot = 0, brut = 0;
+  for (const k in TAUX) { tot += +nObj[k] || 0; brut += (+nObj[k] || 0) * TAUX[k]; }
+  const base = brut * (1 + bonusBadges(badges)), m = multPourN(tot);
+  return { tot, base, m, badges, jour: jourMoyen(base, m, etat.heures) };
+}
+const sgn = v => (v > 0 ? "+" : v < 0 ? "−" : "") + usd(Math.abs(v));
+function initSimulateur() {
+  const afficher = () => {
+    const rar = (etat.simRarete in TAUX) ? etat.simRarete : "commune";
+    const nb = Math.max(0, +etat.simNb || 0), bad = Math.max(0, +etat.simBadges || 0), badAvant = +etat.badges || 0;
+    const av = simul(etat.n, badAvant);
+    if (!av.tot) {
+      $("#sim-resultat").innerHTML = "<div class='info'>Saisis d’abord tes parcelles dans <a href='index.html'>Mes stats</a> : le simulateur compare ton compte actuel à ton compte après achat.</div>";
+      return;
+    }
+    const ajoute = q => { const o = Object.assign({}, etat.n); o[rar] = (+o[rar] || 0) + q; return o; };
+    const ap = simul(ajoute(nb), badAvant + bad);
+    const ab = nb * (+etat.prix || 0) + bad * COUT_BADGE, usdCout = ab * AB_USD_HAUT, t = +etat.eur || 1.11;
+    const gainAn = (ap.jour - av.jour) * 365;
+    // verdict
+    let verdict;
+    if (!nb && !bad) verdict = "<div class='info'>👆 Choisis un nombre de parcelles ou de badges à acheter.</div>";
+    else if (ap.jour < av.jour) {
+      let besoin = null;
+      for (let k = nb + 1; k <= 5000; k++) if (simul(ajoute(k), badAvant + bad).jour >= av.jour) { besoin = k; break; }
+      verdict = "<div class='alerte'>⚠️ <b>Cet achat te fait perdre " + usd(av.jour - ap.jour) + " par jour.</b> Ton boost passe de ×" + fmt(av.m) + " à ×" + fmt(ap.m) + "." +
+        (besoin ? " Il faudrait acheter au moins <b>" + besoin + " parcelles</b> d’un coup pour repasser devant ton revenu actuel." : "") + "</div>";
+    } else {
+      verdict = "<div class='succes'>✅ <b>Cet achat te rapporte " + usd(ap.jour - av.jour) + " de plus par jour.</b>" +
+        (ap.m !== av.m ? " Attention : ton boost passe de ×" + fmt(av.m) + " à ×" + fmt(ap.m) + "." : "") + "</div>";
+    }
+    const cout = (nb || bad)
+      ? "<p>💰 Coût : <b>" + n1(ab) + " Atlas Bucks</b> (environ " + fmt(usdCout / t) + " € si tu les achètes avec de l’argent réel)" +
+        (gainAn > 0 ? ". Remboursé en <b>" + duree(usdCout / gainAn * 31536000) + "</b>." : ".") + "</p>" : "";
+    const pc = v => "+" + Math.round(bonusBadges(v) * 100) + " %";
+    const d = (a, b, f) => { const x = b - a; return x === 0 ? "=" : (x > 0 ? "+" : "−") + f(Math.abs(x)); };
+    const t1 = tableau(["", "Maintenant", "Après l’achat", "Différence"], [
+      ["🌍 Parcelles", av.tot, ap.tot, d(av.tot, ap.tot, n1)],
+      ["🚀 Boost", "×" + fmt(av.m), "×" + fmt(ap.m), d(av.m, ap.m, fmt)],
+      ["🏅 Bonus badges", pc(badAvant), pc(badAvant + bad), d(bonusBadges(badAvant) * 100, bonusBadges(badAvant + bad) * 100, v => n1(v) + " pts")],
+      ["💰 Par jour", usd(av.jour), usd(ap.jour), sgn(ap.jour - av.jour)],
+      ["🗓️ Par mois", usd(av.jour * 30), usd(ap.jour * 30), sgn((ap.jour - av.jour) * 30)],
+      ["📆 Par an", usd(av.jour * 365), usd(ap.jour * 365), sgn(gainAn)]
+    ]);
+    // « Et si j’en achète… ? »
+    const liste = [1, 5, 10, 25, 50, 100, 200];
+    if (nb && !liste.includes(nb)) liste.push(nb);
+    liste.sort((x, y) => x - y);
+    const lignes = liste.map(q => {
+      const s2 = simul(ajoute(q), badAvant), g = s2.jour - av.jour;
+      return [q, s2.tot, "×" + fmt(s2.m), usd(s2.jour), sgn(g), g < 0 ? "⚠️ perte" : "✅ gain"];
+    });
+    const t2 = tableau(["Parcelles achetées", "Total", "Boost", "Par jour", "Écart par jour", ""], lignes, liste.indexOf(nb));
+    $("#sim-resultat").innerHTML = verdict +
+      "<div class='carte'><h2>📊 Avant / après</h2>" + cout + t1 + "</div>" +
+      "<div class='carte'><h2>🔎 Et si j’en achète… ? (" + NOMS[rar] + ")</h2>" + t2 +
+      "<p class='gris'>⚠️ = tu perds du revenu parce que tu passes un palier de boost (tableau Boost vidéo). Calcul avec tes heures de boost actuelles" + (etat.srbActif ? " et les Super Rent Boost" : "") + ".</p></div>";
+  };
+  const sel = $("#simRarete");
+  sel.innerHTML = Object.keys(TAUX).map(k => "<option value='" + k + "'>" + NOMS[k] + "</option>").join("");
+  sel.value = etat.simRarete;
+  sel.addEventListener("change", () => { etat.simRarete = sel.value; sauver(); afficher(); });
+  lierChamp("simNb", "simNb", afficher);
+  lierChamp("simBadges", "simBadges", afficher);
+  afficher();
+}
+
+// ===== Fond animé : billets et pièces qui tombent (thème normal) =====
+const argent = { cv: null, ctx: null, items: [], raf: 0 };
+const SYMBOLES = ["💵", "💵", "💵", "💸", "🪙", "🪙"];
+function initArgent() {
+  const cv = document.createElement("canvas");
+  cv.id = "fond-argent";
+  document.body.appendChild(cv);
+  argent.cv = cv; argent.ctx = cv.getContext("2d");
+  const taille = () => { cv.width = window.innerWidth; cv.height = window.innerHeight; };
+  taille();
+  window.addEventListener("resize", taille);
+}
+function boucleArgent() {
+  const cv = argent.cv, ctx = argent.ctx, w = cv.width, h = cv.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.globalAlpha = 0.55; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (const f of argent.items) {
+    f.y += f.vy; f.phase += 0.012; f.x += Math.sin(f.phase) * 0.7; f.rot += f.vr;
+    if (f.y > h + 40) { f.y = -40; f.x = Math.random() * w; }
+    ctx.save();
+    ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+    ctx.font = f.s + "px sans-serif";
+    ctx.fillText(f.sym, 0, 0);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+  argent.raf = requestAnimationFrame(boucleArgent);
+}
+function demarrerArgent() {
+  if (argent.raf || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const n = window.innerWidth < 700 ? 12 : 26;
+  argent.items = Array.from({ length: n }, () => ({
+    x: Math.random() * window.innerWidth, y: Math.random() * window.innerHeight,
+    s: 22 + Math.random() * 16, vy: 0.7 + Math.random() * 1.1, vr: (Math.random() - 0.5) * 0.03,
+    rot: Math.random() * 6.28, phase: Math.random() * 6.28, sym: SYMBOLES[Math.floor(Math.random() * SYMBOLES.length)]
+  }));
+  boucleArgent();
+}
+function arreterArgent() {
+  cancelAnimationFrame(argent.raf);
+  argent.raf = 0;
+  if (argent.ctx) argent.ctx.clearRect(0, 0, argent.cv.width, argent.cv.height);
+}
+// Un seul fond à la fois : neige en mode Noël, sinon billets (si activé)
+function majFond() {
+  if (etat.noel) { arreterArgent(); demarrerNeige(); }
+  else { arreterNeige(); if (etat.argent) demarrerArgent(); else arreterArgent(); }
+  const b = $("#btn-argent");
+  if (b) {
+    b.setAttribute("aria-pressed", etat.argent ? "true" : "false");
+    b.title = etat.noel ? "En mode Noël, la neige remplace les billets" : (etat.argent ? "Fond animé activé : clique pour le couper" : "Activer le fond animé (billets et pièces)");
+  }
+}
+
+// ===== Mode Noël =====
+const NOEL_EMOJIS = { stats: "🎅", revenus: "🎁", simulateur: "🛍️", evolution: "⛄", boost: "🔔", badges: "⭐", compte: "🧦", euros: "💶", infos: "📜" };
+
+function construireNav() {
+  $("#nav").innerHTML = LIENS.map(l => {
+    const lab = etat.noel ? NOEL_EMOJIS[l[0]] + l[2].slice(l[2].indexOf(" ")) : l[2];
+    return "<a href='" + l[1] + "'" + (l[0] === page ? " class='actif'" : "") + ">" + lab + "</a>";
+  }).join("");
+}
+function majPied() {
+  const p = $("#pied");
+  if (!p) return;
+  p.innerHTML = etat.noel
+    ? "<div class='pied-logo'>🎄</div><div class='pied-titre'>Joyeux Noël !</div>" +
+      "<div class='pied-texte'>Que tes loyers tombent aussi dru que les flocons ❄️</div>" +
+      "<div class='pastilles'><span>🎁 Mode Noël</span><span>✨ v" + VERSION + "</span><span>🇫🇷 France</span><span>💾 Données dans ton navigateur</span><span>⚠️ Non officiel</span></div>" +
+      "<div class='pied-signature'>Fait avec ❤️💚 pour les propriétaires virtuels</div>"
+    : "<div class='pied-logo'>🌍</div><div class='pied-titre'>Calculateur Atlas Earth</div>" +
+      "<div class='pied-texte'>Suis ton empire de parcelles, ton loyer et tes boosts, seconde après seconde.</div>" +
+      "<div class='pastilles'><span>✨ v" + VERSION + "</span><span>🇫🇷 France</span><span>💾 Données dans ton navigateur</span><span>⚠️ Non officiel</span></div>" +
+      "<div class='pied-signature'>Fait avec 💚 pour les propriétaires virtuels</div>";
+}
+
+// Neige : flocons dessinés sur un canvas plein écran (ne bloque pas la souris)
+const neige = { cv: null, ctx: null, flocons: [], raf: 0 };
+function initNeige() {
+  const cv = document.createElement("canvas");
+  cv.id = "neige";
+  document.body.appendChild(cv);
+  neige.cv = cv; neige.ctx = cv.getContext("2d");
+  const taille = () => { cv.width = window.innerWidth; cv.height = window.innerHeight; };
+  taille();
+  window.addEventListener("resize", taille);
+}
+function boucleNeige() {
+  const cv = neige.cv, ctx = neige.ctx, w = cv.width, h = cv.height;
+  ctx.clearRect(0, 0, w, h);
+  for (const f of neige.flocons) {
+    f.y += f.vy; f.phase += 0.015; f.x += Math.sin(f.phase) * 0.6 + f.vx;
+    if (f.y > h + 10) { f.y = -10; f.x = Math.random() * w; }
+    if (f.x > w + 10) f.x = -10;
+    if (f.x < -10) f.x = w + 10;
+    if (f.glyphe) {
+      ctx.font = (10 + f.r * 3) + "px sans-serif";
+      ctx.fillStyle = "#9cc3ee";
+      ctx.fillText("❄", f.x, f.y);
+    } else {
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, 6.283);
+      ctx.fillStyle = "rgba(255,255,255,.95)";
+      ctx.shadowColor = "rgba(70,110,160,.55)";
+      ctx.shadowBlur = 5;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  }
+  neige.raf = requestAnimationFrame(boucleNeige);
+}
+function demarrerNeige() {
+  if (neige.raf || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const n = window.innerWidth < 700 ? 35 : 80;
+  neige.flocons = Array.from({ length: n }, () => ({
+    x: Math.random() * window.innerWidth, y: Math.random() * window.innerHeight,
+    r: 1.5 + Math.random() * 3, vy: 0.6 + Math.random() * 1.4, vx: Math.random() * 0.4 - 0.2,
+    phase: Math.random() * 6.28, glyphe: Math.random() < 0.35
+  }));
+  boucleNeige();
+}
+function arreterNeige() {
+  cancelAnimationFrame(neige.raf);
+  neige.raf = 0;
+  if (neige.ctx) neige.ctx.clearRect(0, 0, neige.cv.width, neige.cv.height);
+}
+function appliquerNoel() {
+  document.documentElement.classList.toggle("noel", !!etat.noel);
+  const b = $("#btn-noel");
+  if (b) {
+    b.setAttribute("aria-pressed", etat.noel ? "true" : "false");
+    b.title = etat.noel ? "Mode Noël activé : clique pour revenir au thème normal" : "Activer le mode Noël";
+  }
+  majFond();
+  const h1 = $(".barre h1");
+  if (h1) h1.textContent = etat.noel ? "🎄 Atlas Earth – Spécial Noël 🎅" : "🌍 Calculateur Atlas Earth";
+  const ic = document.querySelector("link[rel=icon]");
+  if (ic) ic.href = "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>" + (etat.noel ? "🎄" : "🌍") + "</text></svg>";
+  construireNav();
+  majPied();
+}
+
+// ===== Sauvegarde et import =====
+function exporter() {
+  const d = new Date(), j = String(d.getDate()).padStart(2, "0"), m = String(d.getMonth() + 1).padStart(2, "0");
+  const nom = "sauvegarde-atlas-earth-du-" + j + "-" + m + "-" + d.getFullYear() + ".json";
+  const copie = Object.assign({}, etat);
+  delete copie.menu;
+  const contenu = JSON.stringify({ appli: "atlas-earth-calculateur", version: VERSION, date: d.toISOString(), donnees: copie }, null, 2);
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(new Blob([contenu], { type: "application/json" }));
+  lien.download = nom;
+  document.body.appendChild(lien);
+  lien.click();
+  lien.remove();
+  setTimeout(() => URL.revokeObjectURL(lien.href), 1000);
+}
+function importer(texte) {
+  try {
+    const obj = JSON.parse(texte), d = obj.donnees || obj;
+    if (!d || typeof d !== "object" || !d.n) throw new Error("format");
+    if (!confirm("Remplacer tes données actuelles par celles de la sauvegarde ?")) return;
+    const n = Object.assign({ commune: 0, rare: 0, epique: 0, legendaire: 0 }, d.n);
+    Object.assign(etat, d);
+    etat.n = n;
+    etat.historique = Array.isArray(d.historique) ? d.historique : [];
+    sauver();
+    location.reload();
+  } catch (e) {
+    alert("Ce fichier n’est pas une sauvegarde valide du calculateur.");
+  }
+}
+
+// ===== Démarrage : menu + page courante =====
+const LIENS = [["stats", "index.html", "🏠 Mes stats"], ["revenus", "revenus.html", "💰 Revenus"], ["simulateur", "simulateur.html", "🛒 Simulateur"], ["evolution", "evolution.html", "📈 Évolution"], ["boost", "boost-video.html", "🎬 Boost vidéo"], ["badges", "badges.html", "🏅 Badges"], ["compte", "compte.html", "🧾 Mon compte"], ["euros", "euros.html", "💶 Euros"], ["infos", "infos.html", "ℹ️ Infos"]];
+const page = document.body.dataset.page;
+construireNav();
+
+// Menu de gauche : ouvert par défaut sur grand écran, le choix est mémorisé
+const menuOuvert = (etat.menu === null || etat.menu === undefined) ? window.innerWidth > 700 : etat.menu;
+document.body.classList.toggle("menu-ouvert", menuOuvert);
+$("#btn-menu").addEventListener("click", () => {
+  etat.menu = document.body.classList.toggle("menu-ouvert");
+  sauver();
+});
+
+// Boutons en haut à droite
+$("#outils").innerHTML = "<button id='btn-noel'>🎄 <span class='txt'>Noël</span></button>" +
+  "<button id='btn-argent'>💸 <span class='txt'>Fond</span></button>" +
+  "<button id='btn-curseur'>🌍 <span class='txt'>Curseur</span></button>" +
+  "<button id='btn-sauver' title='Télécharger une sauvegarde'>💾 <span class='txt'>Sauvegarder</span></button>" +
+  "<button id='btn-importer' title='Importer une sauvegarde'>📂 <span class='txt'>Importer</span></button>" +
+  "<input type='file' id='fichier' accept='.json,application/json' hidden>";
+$("#btn-curseur").addEventListener("click", () => { etat.curseur = !etat.curseur; sauver(); appliquerCurseur(); });
+appliquerCurseur();
+window.addEventListener("pagehide", () => enregistrerPoint());
+$("#btn-noel").addEventListener("click", () => { etat.noel = !etat.noel; sauver(); appliquerNoel(); });
+$("#btn-argent").addEventListener("click", () => { etat.argent = !etat.argent; sauver(); majFond(); });
+$("#btn-sauver").addEventListener("click", exporter);
+$("#btn-importer").addEventListener("click", () => $("#fichier").click());
+$("#fichier").addEventListener("change", e => {
+  const f = e.target.files[0];
+  if (f) { const r = new FileReader(); r.onload = () => importer(r.result); r.readAsText(f); }
+  e.target.value = "";
+});
+
+$("main").insertAdjacentHTML("beforeend", "<footer class='pied' id='pied'></footer>");
+initNeige();
+initArgent();
+appliquerNoel();
+({ stats: initStats, revenus: initRevenus, boost: initBoost, badges: initBadges, compte: initCompte, evolution: initEvolution, simulateur: initSimulateur, euros: initEuros, infos: initInfos })[page]();
