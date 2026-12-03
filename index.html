@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mes stats – Calculateur Atlas Earth</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌍</text></svg>">
+</head>
+<body data-page="stats">
+<header class="barre"><button id="btn-menu" aria-label="Ouvrir ou fermer le menu">☰</button><h1>🌍 Calculateur Atlas Earth</h1><div class="outils" id="outils"></div></header>
+<div class="corps">
+<aside id="menu"><nav id="nav"></nav></aside>
+<main>
+<div class="carte">
+  <h2>🌍 Mes parcelles</h2>
+  <div class="grille">
+    <div><label for="n-commune">⚪ Communes</label><input type="number" id="n-commune" min="0"></div>
+    <div><label for="n-rare">🔵 Rares</label><input type="number" id="n-rare" min="0"></div>
+    <div><label for="n-epique">🟣 Épiques</label><input type="number" id="n-epique" min="0"></div>
+    <div><label for="n-legendaire">🟡 Légendaires</label><input type="number" id="n-legendaire" min="0"></div>
+  </div>
+  <label for="badges">🏅 Nombre de badges</label>
+  <input type="number" id="badges" min="0">
+</div>
+<div class="carte">
+  <h2>🚀 Boost</h2>
+  <label><input type="checkbox" id="auto"> Multiplicateur automatique selon mon nombre de parcelles (tableau Boost vidéo, France)</label>
+  <label for="mult">Ou multiplicateur à saisir à la main (visible dans l’app)</label>
+  <input type="number" id="mult" min="0" step="any">
+  <label for="heures">Heures de boost par jour : <b id="hv"></b> (max 24)</label>
+  <input type="range" id="heures" min="0" max="24" step="1">
+</div>
+<div class="carte" id="resume"></div>
+<p class="gris">Tes données restent dans ton navigateur.</p>
+</main>
+</div>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
