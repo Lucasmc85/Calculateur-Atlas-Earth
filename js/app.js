@@ -1,5 +1,5 @@
 // ===== État du site, sauvegardé dans le navigateur =====
-let etat = { n: { commune: 0, rare: 0, epique: 0, legendaire: 0 }, badges: 0, mult: 1, heures: 3, auto: true, prix: 100, gratuites: 0, badgesGratuits: 0, ameliorees: 0, eur: 1.11, menu: null, investi: 0, retire: 0, curseur: true, noel: false, argent: true, simRarete: "commune", simNb: 10, simBadges: 0, loyerActuel: 0, loyerDate: null, objectif: 5, historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50 };
+let etat = { n: { commune: 0, rare: 0, epique: 0, legendaire: 0 }, badges: 0, mult: 1, heures: 3, auto: true, prix: 100, gratuites: 0, badgesGratuits: 0, ameliorees: 0, eur: 1.11, menu: null, investi: 0, retire: 0, curseur: true, noel: false, argent: true, butMontant: 1, butDevise: "usd", butPeriode: "jour", loyerActuel: 0, loyerDate: null, objectif: 5, historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50 };
 try {
   const t = localStorage.getItem("ae-calc");
   if (t) etat = Object.assign(etat, JSON.parse(t));
@@ -122,8 +122,8 @@ function initRevenus() {
       ["Sans boost", usd(base), usd(base * 60), usd(base * 3600)],
       ["Pendant un boost (×" + fmt(m) + ")", usd(base * m), usd(base * m * 60), usd(base * m * 3600)]
     ]);
-    $("#t-moy").innerHTML = tableau(["Moyenne", "Seconde", "Minute", "Heure", "Jour", "Mois (30 j)", "An"], [
-      ["Avec " + h + " h de boost/jour" + (etat.srbActif ? " + SRB" : ""), usd(moy), usd(moy * 60), usd(moy * 3600), usd(jour), usd(jour * 30), usd(jour * 365)]
+    $("#t-moy").innerHTML = tableau(["Moyenne", "Seconde", "Minute", "Heure", "Jour", "Semaine", "Mois (30 j)", "An"], [
+      ["Avec " + h + " h de boost/jour" + (etat.srbActif ? " + SRB" : ""), usd(moy), usd(moy * 60), usd(moy * 3600), usd(jour), usd(jour * 7), usd(jour * 30), usd(jour * 365)]
     ]);
     const lignes = etapesBoost(h).map(x => {
       const d = parJour(base, m, x);
@@ -291,7 +291,7 @@ function initCompte() {
 function initEuros() {
   const afficher = () => {
     const t = +etat.eur || 1.11, b = bilan(), e = v => fmt(v / t) + " €";
-    $("#gros").innerHTML = tuile("📅 Par jour", e(b.jour), true) + tuile("🗓️ Par mois (30 j)", e(b.jour * 30), true) + tuile("📆 Par an", e(b.jour * 365), true);
+    $("#gros").innerHTML = tuile("📅 Par jour", e(b.jour), true) + tuile("🗒️ Par semaine", e(b.jour * 7), true) + tuile("🗓️ Par mois (30 j)", e(b.jour * 30), true) + tuile("📆 Par an", e(b.jour * 365), true);
     $("#autres").innerHTML =
       tuile("💎 Valeur du compte (achat)", e(b.ab * AB_USD_HAUT)) +
       tuile("🪙 Atlas Bucks investis", n1(b.ab)) +
@@ -299,8 +299,8 @@ function initEuros() {
       tuile("🚀 Gain du boost par an", e(b.gainBoost)) +
       tuile("🏅 Gain des badges par an", e(b.gainBadges));
     const moy = b.jour / 86400;
-    $("#t-eur").innerHTML = tableau(["Moyenne", "Seconde", "Minute", "Heure", "Jour", "Mois", "An"], [
-      ["Avec " + b.h + " h de boost/jour", e(moy), e(moy * 60), e(moy * 3600), e(b.jour), e(b.jour * 30), e(b.jour * 365)]]);
+    $("#t-eur").innerHTML = tableau(["Moyenne", "Seconde", "Minute", "Heure", "Jour", "Semaine", "Mois", "An"], [
+      ["Avec " + b.h + " h de boost/jour", e(moy), e(moy * 60), e(moy * 3600), e(b.jour), e(b.jour * 7), e(b.jour * 30), e(b.jour * 365)]]);
   };
   lierChamp("eur", "eur", afficher);
   afficher();
@@ -422,77 +422,107 @@ document.addEventListener("click", e => {
   setTimeout(() => fx.remove(), 800);
 });
 
-// ===== Page : Simulateur d’achat =====
-function multPourN(n) {
-  if (etat.auto) for (const p of PALIERS_BOOST) if (n >= p[0] && (p[1] === null || n <= p[1])) return p[2];
-  return +etat.mult || 1;
+// ===== Page : Objectif de revenu =====
+// Paliers de boost utilisés (tableau France, ou multiplicateur manuel)
+function paliersBoost() {
+  if (etat.auto) return PALIERS_BOOST.map(p => ({ lo: p[0], hi: p[1], m: p[2] }));
+  return [{ lo: 1, hi: null, m: +etat.mult || 1 }];
 }
-// Revenu d’un compte « imaginaire » : nObj = parcelles par rareté
-function simul(nObj, badges) {
-  let tot = 0, brut = 0;
-  for (const k in TAUX) { tot += +nObj[k] || 0; brut += (+nObj[k] || 0) * TAUX[k]; }
-  const base = brut * (1 + bonusBadges(badges)), m = multPourN(tot);
-  return { tot, base, m, badges, jour: jourMoyen(base, m, etat.heures) };
+// Revenu moyen par parcelle (et par seconde) de ton mélange actuel ; communes si le compte est vide
+function rendementMoyen() {
+  const tot = nbParcelles();
+  if (!tot) return TAUX.commune;
+  let somme = 0;
+  for (const k in TAUX) somme += (+etat.n[k] || 0) * TAUX[k];
+  return somme / tot;
 }
-const sgn = v => (v > 0 ? "+" : v < 0 ? "−" : "") + usd(Math.abs(v));
-function initSimulateur() {
+// Combien de parcelles pour gagner "cible" $ par jour ? (en tenant compte du changement de multiplicateur à chaque palier)
+function besoinParcelles(cible, rBar, bonus, h) {
+  const T = paliersBoost(), S = [], plein = [];
+  T.forEach((t, i) => {
+    const c = jourMoyen(rBar * (1 + bonus), t.m, h);   // revenu par jour d’une parcelle dans ce palier
+    const need = c > 0 ? Math.ceil(cible / c) : Infinity;
+    const s = Math.max(t.lo, need);
+    S[i] = (isFinite(s) && (t.hi === null || s <= t.hi)) ? s : null;
+    plein[i] = need <= t.lo;
+  });
+  const i0 = S.findIndex(x => x !== null);
+  if (i0 < 0) return { min: null, sur: null, mMin: 1 };
+  let sur = null;
+  for (let i = T.length - 1; i >= 0; i--) {
+    if (S[i] === null) break;
+    sur = S[i];
+    if (!plein[i]) break;
+  }
+  return { min: S[i0], sur, mMin: T[i0].m };
+}
+function initObjectif() {
   const afficher = () => {
-    const rar = (etat.simRarete in TAUX) ? etat.simRarete : "commune";
-    const nb = Math.max(0, +etat.simNb || 0), bad = Math.max(0, +etat.simBadges || 0), badAvant = +etat.badges || 0;
-    const av = simul(etat.n, badAvant);
-    if (!av.tot) {
-      $("#sim-resultat").innerHTML = "<div class='info'>Saisis d’abord tes parcelles dans <a href='index.html'>Mes stats</a> : le simulateur compare ton compte actuel à ton compte après achat.</div>";
-      return;
+    const t = +etat.eur || 1.11;
+    const cible = (+etat.butMontant || 0) * (etat.butDevise === "eur" ? t : 1) / ({ jour: 1, semaine: 7, mois: 30, an: 365 }[etat.butPeriode] || 1);
+    $("#but-equiv").innerHTML = cible
+      ? "= " + usd(cible) + " par jour · " + usd(cible * 7) + " par semaine · " + usd(cible * 30) + " par mois · " + usd(cible * 365) + " par an (environ " + fmt(cible * 30 / t) + " € par mois)" : "";
+    if (!cible) { $("#but-resultat").innerHTML = "<div class='info'>Indique un montant à gagner pour voir ce qu’il te faut.</div>"; return; }
+
+    const b = bilan(), n = b.n, badges = +etat.badges || 0, bonus = bonusBadges(badges), h = etat.heures, rBar = rendementMoyen();
+    const r = besoinParcelles(cible, rBar, bonus, h);
+    if (r.min === null) { $("#but-resultat").innerHTML = "<div class='alerte'>Avec ces réglages, l’objectif n’est pas atteignable : vérifie le multiplicateur de boost.</div>"; return; }
+
+    const manque = Math.max(0, r.min - n), pct = Math.min(100, b.jour / cible * 100);
+    const abCout = manque * (+etat.prix || 0);
+    const srb = etat.srbActif ? " (Super Rent Boost inclus)" : "";
+    let html = "<div class='carte'><h2>✅ Ce qu’il te faut</h2><div class='grille'>" +
+      tuile("🌍 Parcelles nécessaires", n1(r.min), true) +
+      tuile("🌱 Tu en as", n1(n)) +
+      (manque ? tuile("➕ Il t’en manque", n1(manque)) : tuile("🎉 Objectif", "atteint !")) +
+      tuile("🚀 Boost à ce niveau", "×" + fmt(r.mMin)) + "</div>" +
+      "<div class='jauge'><div style='width:" + pct + "%'></div></div>" +
+      "<p>Aujourd’hui tu gagnes <b>" + usd(b.jour) + " par jour</b> : " + n1(pct) + " % de ton objectif.</p>" +
+      "<p>Pour gagner <b>" + usd(cible) + " par jour</b> avec " + (n ? "ton mélange de parcelles" : "des parcelles communes") + ", <b>" + h + " h de boost par jour</b>" + srb +
+      " et tes <b>" + badges + " badges (+" + Math.round(bonus * 100) + " %)</b>, il te faut <b>" + n1(r.min) + " parcelles</b>.</p>";
+    if (manque) {
+      html += "<p>💰 Pour les <b>" + n1(manque) + "</b> parcelles manquantes : <b>" + n1(abCout) + " Atlas Bucks</b> (environ " + fmt(abCout * AB_USD_HAUT / t) + " € si tu les achètes)" +
+        (b.jour > 0 ? ". Avec ton loyer actuel, il te faudrait environ <b>" + duree(abCout * AB_USD_BAS / b.jour * 86400) + "</b> pour les payer (sans compter que ton revenu grandit en route)." : ".") + "</p>";
     }
-    const ajoute = q => { const o = Object.assign({}, etat.n); o[rar] = (+o[rar] || 0) + q; return o; };
-    const ap = simul(ajoute(nb), badAvant + bad);
-    const ab = nb * (+etat.prix || 0) + bad * COUT_BADGE, usdCout = ab * AB_USD_HAUT, t = +etat.eur || 1.11;
-    const gainAn = (ap.jour - av.jour) * 365;
-    // verdict
-    let verdict;
-    if (!nb && !bad) verdict = "<div class='info'>👆 Choisis un nombre de parcelles ou de badges à acheter.</div>";
-    else if (ap.jour < av.jour) {
-      let besoin = null;
-      for (let k = nb + 1; k <= 5000; k++) if (simul(ajoute(k), badAvant + bad).jour >= av.jour) { besoin = k; break; }
-      verdict = "<div class='alerte'>⚠️ <b>Cet achat te fait perdre " + usd(av.jour - ap.jour) + " par jour.</b> Ton boost passe de ×" + fmt(av.m) + " à ×" + fmt(ap.m) + "." +
-        (besoin ? " Il faudrait acheter au moins <b>" + besoin + " parcelles</b> d’un coup pour repasser devant ton revenu actuel." : "") + "</div>";
-    } else {
-      verdict = "<div class='succes'>✅ <b>Cet achat te rapporte " + usd(ap.jour - av.jour) + " de plus par jour.</b>" +
-        (ap.m !== av.m ? " Attention : ton boost passe de ×" + fmt(av.m) + " à ×" + fmt(ap.m) + "." : "") + "</div>";
+    html += "</div>";
+    if (r.sur !== null && r.sur !== r.min) {
+      html += "<div class='alerte'>⚠️ À <b>" + n1(r.min) + " parcelles</b> tu atteins l’objectif, mais en passant un palier de boost tu retombes en dessous. " +
+        "Vise au moins <b>" + n1(r.sur) + " parcelles</b> pour rester au-dessus de façon stable.</div>";
     }
-    const cout = (nb || bad)
-      ? "<p>💰 Coût : <b>" + n1(ab) + " Atlas Bucks</b> (environ " + fmt(usdCout / t) + " € si tu les achètes avec de l’argent réel)" +
-        (gainAn > 0 ? ". Remboursé en <b>" + duree(usdCout / gainAn * 31536000) + "</b>." : ".") + "</p>" : "";
-    const pc = v => "+" + Math.round(bonusBadges(v) * 100) + " %";
-    const d = (a, b, f) => { const x = b - a; return x === 0 ? "=" : (x > 0 ? "+" : "−") + f(Math.abs(x)); };
-    const t1 = tableau(["", "Maintenant", "Après l’achat", "Différence"], [
-      ["🌍 Parcelles", av.tot, ap.tot, d(av.tot, ap.tot, n1)],
-      ["🚀 Boost", "×" + fmt(av.m), "×" + fmt(ap.m), d(av.m, ap.m, fmt)],
-      ["🏅 Bonus badges", pc(badAvant), pc(badAvant + bad), d(bonusBadges(badAvant) * 100, bonusBadges(badAvant + bad) * 100, v => n1(v) + " pts")],
-      ["💰 Par jour", usd(av.jour), usd(ap.jour), sgn(ap.jour - av.jour)],
-      ["🗓️ Par mois", usd(av.jour * 30), usd(ap.jour * 30), sgn((ap.jour - av.jour) * 30)],
-      ["📆 Par an", usd(av.jour * 365), usd(ap.jour * 365), sgn(gainAn)]
-    ]);
-    // « Et si j’en achète… ? »
-    const liste = [1, 5, 10, 25, 50, 100, 200];
-    if (nb && !liste.includes(nb)) liste.push(nb);
-    liste.sort((x, y) => x - y);
-    const lignes = liste.map(q => {
-      const s2 = simul(ajoute(q), badAvant), g = s2.jour - av.jour;
-      return [q, s2.tot, "×" + fmt(s2.m), usd(s2.jour), sgn(g), g < 0 ? "⚠️ perte" : "✅ gain"];
+
+    // Tableau : heures de boost x badges
+    const heuresListe = [0, 2, 4, 6, 8, 12, 24];
+    if (!heuresListe.includes(h)) heuresListe.push(h);
+    heuresListe.sort((x, y) => x - y);
+    const cols = [{ nom: "🏅 Mes " + badges + " badges (+" + Math.round(bonus * 100) + " %)", bonus }];
+    const suivant = PALIERS_BADGES.find(p => p[1] > bonus), dernier = PALIERS_BADGES[PALIERS_BADGES.length - 1];
+    if (suivant) cols.push({ nom: suivant[0] + " badges (+" + Math.round(suivant[1] * 100) + " %)", bonus: suivant[1] });
+    if (suivant && dernier[1] > suivant[1]) cols.push({ nom: dernier[0] + " badges (+" + Math.round(dernier[1] * 100) + " %)", bonus: dernier[1] });
+    const lignes = heuresListe.map(hh => [hh + " h de boost / jour"].concat(cols.map(c => {
+      const x = besoinParcelles(cible, rBar, c.bonus, hh).min;
+      return x === null ? "—" : n1(x);
+    })));
+    html += "<div class='carte'><h2>🔀 Selon tes heures de boost et tes badges</h2>" +
+      tableau(["Nombre de parcelles nécessaires"].concat(cols.map(c => c.nom)), lignes, heuresListe.indexOf(h)) +
+      "<p class='gris'>Plus tu boostes et plus tu as de badges, moins il te faut de parcelles. Ta ligne actuelle est surlignée.</p></div>";
+
+    // Tableau : rareté
+    const lignesR = Object.keys(TAUX).map(k => {
+      const x = besoinParcelles(cible, TAUX[k], bonus, h);
+      return [NOMS[k], x.min === null ? "—" : n1(x.min), "×" + fmt(x.mMin)];
     });
-    const t2 = tableau(["Parcelles achetées", "Total", "Boost", "Par jour", "Écart par jour", ""], lignes, liste.indexOf(nb));
-    $("#sim-resultat").innerHTML = verdict +
-      "<div class='carte'><h2>📊 Avant / après</h2>" + cout + t1 + "</div>" +
-      "<div class='carte'><h2>🔎 Et si j’en achète… ? (" + NOMS[rar] + ")</h2>" + t2 +
-      "<p class='gris'>⚠️ = tu perds du revenu parce que tu passes un palier de boost (tableau Boost vidéo). Calcul avec tes heures de boost actuelles" + (etat.srbActif ? " et les Super Rent Boost" : "") + ".</p></div>";
+    html += "<div class='carte'><h2>💎 Selon la rareté de tes parcelles</h2>" +
+      tableau(["Si toutes tes parcelles étaient…", "Parcelles nécessaires", "Boost"], lignesR) +
+      "<p class='gris'>Les parcelles rares rapportent plus, donc il en faut moins. Calcul avec tes heures de boost et tes badges actuels.</p></div>";
+    $("#but-resultat").innerHTML = html;
   };
-  const sel = $("#simRarete");
-  sel.innerHTML = Object.keys(TAUX).map(k => "<option value='" + k + "'>" + NOMS[k] + "</option>").join("");
-  sel.value = etat.simRarete;
-  sel.addEventListener("change", () => { etat.simRarete = sel.value; sauver(); afficher(); });
-  lierChamp("simNb", "simNb", afficher);
-  lierChamp("simBadges", "simBadges", afficher);
+  for (const [id, cle] of [["butDevise", "butDevise"], ["butPeriode", "butPeriode"]]) {
+    const sel = $("#" + id);
+    sel.value = etat[cle];
+    sel.addEventListener("change", () => { etat[cle] = sel.value; sauver(); afficher(); });
+  }
+  lierChamp("butMontant", "butMontant", afficher);
+  lierHeures(afficher);
   afficher();
 }
 
@@ -551,7 +581,7 @@ function majFond() {
 }
 
 // ===== Mode Noël =====
-const NOEL_EMOJIS = { stats: "🎅", revenus: "🎁", simulateur: "🛍️", evolution: "⛄", boost: "🔔", badges: "⭐", compte: "🧦", euros: "💶", infos: "📜" };
+const NOEL_EMOJIS = { stats: "🎅", revenus: "🎁", objectif: "🌟", evolution: "⛄", boost: "🔔", badges: "⭐", compte: "🧦", euros: "💶", infos: "📜" };
 
 function construireNav() {
   $("#nav").innerHTML = LIENS.map(l => {
@@ -671,7 +701,7 @@ function importer(texte) {
 }
 
 // ===== Démarrage : menu + page courante =====
-const LIENS = [["stats", "index.html", "🏠 Mes stats"], ["revenus", "revenus.html", "💰 Revenus"], ["simulateur", "simulateur.html", "🛒 Simulateur"], ["evolution", "evolution.html", "📈 Évolution"], ["boost", "boost-video.html", "🎬 Boost vidéo"], ["badges", "badges.html", "🏅 Badges"], ["compte", "compte.html", "🧾 Mon compte"], ["euros", "euros.html", "💶 Euros"], ["infos", "infos.html", "ℹ️ Infos"]];
+const LIENS = [["stats", "index.html", "🏠 Mes stats"], ["revenus", "revenus.html", "💰 Revenus"], ["objectif", "objectif.html", "🎯 Objectif revenu"], ["evolution", "evolution.html", "📈 Évolution"], ["boost", "boost-video.html", "🎬 Boost vidéo"], ["badges", "badges.html", "🏅 Badges"], ["compte", "compte.html", "🧾 Mon compte"], ["euros", "euros.html", "💶 Euros"], ["infos", "infos.html", "ℹ️ Infos"]];
 const page = document.body.dataset.page;
 construireNav();
 
@@ -707,4 +737,4 @@ $("main").insertAdjacentHTML("beforeend", "<footer class='pied' id='pied'></foot
 initNeige();
 initArgent();
 appliquerNoel();
-({ stats: initStats, revenus: initRevenus, boost: initBoost, badges: initBadges, compte: initCompte, evolution: initEvolution, simulateur: initSimulateur, euros: initEuros, infos: initInfos })[page]();
+({ stats: initStats, revenus: initRevenus, boost: initBoost, badges: initBadges, compte: initCompte, evolution: initEvolution, objectif: initObjectif, euros: initEuros, infos: initInfos })[page]();

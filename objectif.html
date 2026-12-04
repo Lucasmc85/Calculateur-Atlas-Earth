@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Objectif de revenu – Calculateur Atlas Earth</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌍</text></svg>">
+</head>
+<body data-page="objectif">
+<header class="barre"><button id="btn-menu" aria-label="Ouvrir ou fermer le menu">☰</button><h1>🌍 Calculateur Atlas Earth</h1><div class="outils" id="outils"></div></header>
+<div class="corps">
+<aside id="menu"><nav id="nav"></nav></aside>
+<main>
+<div class="carte">
+  <h2>🎯 Mon objectif de revenu</h2>
+  <p class="gris">Dis combien tu veux gagner : le site calcule ce qu’il te faut (parcelles, badges, heures de boost) en tenant compte de ton boost, de tes badges et de tes parcelles actuelles.</p>
+  <div class="grille">
+    <div><label for="butMontant">Je veux gagner</label><input type="number" id="butMontant" min="0" step="any"></div>
+    <div><label for="butDevise">Monnaie</label><select id="butDevise"><option value="usd">$ (dollars)</option><option value="eur">€ (euros)</option></select></div>
+    <div><label for="butPeriode">Par</label><select id="butPeriode"><option value="jour">jour</option><option value="semaine">semaine</option><option value="mois">mois</option><option value="an">an</option></select></div>
+  </div>
+  <label for="heures">⏱️ Heures de boost par jour : <b id="hv"></b></label>
+  <input type="range" id="heures" min="0" max="24" step="1">
+  <p class="gris" id="but-equiv"></p>
+</div>
+<div id="but-resultat"></div>
+</main>
+</div>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
