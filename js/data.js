@@ -11,7 +11,7 @@ const NOMS = { commune: "⚪ Communes", rare: "🔵 Rares", epique: "🟣 Épiqu
 // Paliers de badges : [à partir de X badges, bonus de loyer]
 const PALIERS_BADGES = [[1, 0.05], [11, 0.10], [31, 0.15], [61, 0.20], [101, 0.25]];
 
-const VERSION = "3.4";
+const VERSION = "4.0";
 
 // Boost vidéo (localisation France) : [de X parcelles, à Y parcelles (null = sans limite), multiplicateur, taille du palier]
 const PALIERS_BOOST = [

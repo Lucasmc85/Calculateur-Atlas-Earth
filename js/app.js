@@ -1,10 +1,13 @@
 // ===== État du site, sauvegardé dans le navigateur =====
-let etat = { n: { commune: 0, rare: 0, epique: 0, legendaire: 0 }, badges: 0, mult: 1, heures: 3, auto: true, prix: 100, gratuites: 0, badgesGratuits: 0, ameliorees: 0, eur: 1.11, menu: null, investi: 0, retire: 0, curseur: true, noel: false, argent: true, butMontant: 1, butDevise: "usd", butPeriode: "jour", loyerActuel: 0, loyerDate: null, objectif: 5, historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50 };
+let etat = { n: { commune: 0, rare: 0, epique: 0, legendaire: 0 }, badges: 0, mult: 1, heures: 3, auto: true, prix: 100, gratuites: 0, badgesGratuits: 0, ameliorees: 0, eur: 1.11, menu: null, investi: 0, retire: 0, curseur: true, noel: false, argent: true, butMontant: 1, butDevise: "usd", butPeriode: "jour", loyerActuel: 0, loyerDate: null, objectif: 5, succes: {}, pagesVues: [], jours: [], nbSauvegardes: 0, clics: 0, butChanges: 0, nuit: false, historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50 };
 try {
   const t = localStorage.getItem("ae-calc");
   if (t) etat = Object.assign(etat, JSON.parse(t));
 } catch (e) {}
-function sauver() { try { localStorage.setItem("ae-calc", JSON.stringify(etat)); } catch (e) {} }
+function sauver() {
+  try { localStorage.setItem("ae-calc", JSON.stringify(etat)); } catch (e) {}
+  if (typeof planifierVerif === "function") planifierVerif();
+}
 
 // ===== Petites fonctions utiles =====
 const $ = s => document.querySelector(s);
@@ -409,6 +412,8 @@ function appliquerCurseur() {
 // Animation au clic : anneau doré + pièces et pousses qui s’envolent
 document.addEventListener("click", e => {
   if (!etat.curseur || !e.detail) return;
+  etat.clics = (etat.clics || 0) + 1;
+  sauver();
   const fx = document.createElement("div");
   fx.className = "fx";
   fx.style.left = e.clientX + "px"; fx.style.top = e.clientY + "px";
@@ -521,7 +526,7 @@ function initObjectif() {
     sel.value = etat[cle];
     sel.addEventListener("change", () => { etat[cle] = sel.value; sauver(); afficher(); });
   }
-  lierChamp("butMontant", "butMontant", afficher);
+  lierChamp("butMontant", "butMontant", () => { etat.butChanges = (etat.butChanges || 0) + 1; sauver(); afficher(); });
   lierHeures(afficher);
   afficher();
 }
@@ -581,7 +586,7 @@ function majFond() {
 }
 
 // ===== Mode Noël =====
-const NOEL_EMOJIS = { stats: "🎅", revenus: "🎁", objectif: "🌟", evolution: "⛄", boost: "🔔", badges: "⭐", compte: "🧦", euros: "💶", infos: "📜" };
+const NOEL_EMOJIS = { stats: "🎅", revenus: "🎁", objectif: "🌟", evolution: "⛄", boost: "🔔", badges: "⭐", compte: "🧦", succes: "🏆", euros: "💶", infos: "📜" };
 
 function construireNav() {
   $("#nav").innerHTML = LIENS.map(l => {
@@ -673,6 +678,8 @@ function appliquerNoel() {
 function exporter() {
   const d = new Date(), j = String(d.getDate()).padStart(2, "0"), m = String(d.getMonth() + 1).padStart(2, "0");
   const nom = "sauvegarde-atlas-earth-du-" + j + "-" + m + "-" + d.getFullYear() + ".json";
+  etat.nbSauvegardes = (etat.nbSauvegardes || 0) + 1;
+  sauver();
   const copie = Object.assign({}, etat);
   delete copie.menu;
   const contenu = JSON.stringify({ appli: "atlas-earth-calculateur", version: VERSION, date: d.toISOString(), donnees: copie }, null, 2);
@@ -701,7 +708,7 @@ function importer(texte) {
 }
 
 // ===== Démarrage : menu + page courante =====
-const LIENS = [["stats", "index.html", "🏠 Mes stats"], ["revenus", "revenus.html", "💰 Revenus"], ["objectif", "objectif.html", "🎯 Objectif revenu"], ["evolution", "evolution.html", "📈 Évolution"], ["boost", "boost-video.html", "🎬 Boost vidéo"], ["badges", "badges.html", "🏅 Badges"], ["compte", "compte.html", "🧾 Mon compte"], ["euros", "euros.html", "💶 Euros"], ["infos", "infos.html", "ℹ️ Infos"]];
+const LIENS = [["stats", "index.html", "🏠 Mes stats"], ["revenus", "revenus.html", "💰 Revenus"], ["objectif", "objectif.html", "🎯 Objectif revenu"], ["evolution", "evolution.html", "📈 Évolution"], ["boost", "boost-video.html", "🎬 Boost vidéo"], ["badges", "badges.html", "🏅 Badges"], ["compte", "compte.html", "🧾 Mon compte"], ["euros", "euros.html", "💶 Euros"], ["succes", "succes.html", "🏆 Succès"], ["infos", "infos.html", "ℹ️ Infos"]];
 const page = document.body.dataset.page;
 construireNav();
 
@@ -734,7 +741,15 @@ $("#fichier").addEventListener("change", e => {
 });
 
 $("main").insertAdjacentHTML("beforeend", "<footer class='pied' id='pied'></footer>");
+// Suivi pour les succès
+const aujourdhui = jourLocal();
+if (!etat.jours.includes(aujourdhui)) etat.jours = etat.jours.concat(aujourdhui).slice(-60);
+if (!etat.pagesVues.includes(page)) etat.pagesVues.push(page);
+if (new Date().getHours() < 5) etat.nuit = true;
+sauver();
+
 initNeige();
 initArgent();
 appliquerNoel();
-({ stats: initStats, revenus: initRevenus, boost: initBoost, badges: initBadges, compte: initCompte, evolution: initEvolution, objectif: initObjectif, euros: initEuros, infos: initInfos })[page]();
+({ stats: initStats, revenus: initRevenus, boost: initBoost, badges: initBadges, compte: initCompte, evolution: initEvolution, objectif: initObjectif, succes: initSucces, euros: initEuros, infos: initInfos })[page]();
+verifierSucces();

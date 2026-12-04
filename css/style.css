@@ -112,3 +112,15 @@ html.noel select{background:#f3ece0}
 .info{background:#d9e6f4;border-color:#1c6fb0}
 .jauge{height:16px;background:#c6dacb;border-radius:99px;overflow:hidden;margin:10px 0}
 .jauge>div{height:100%;background:linear-gradient(90deg,var(--vert),var(--bleu));border-radius:99px;transition:width .5s}
+
+/* ===== v4 : succès ===== */
+.trophees{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.trophee{border:1px solid var(--bord);border-radius:14px;padding:12px;background:var(--carte);opacity:.72;filter:grayscale(.85)}
+.trophee.ok{opacity:1;filter:none;border-color:#e8b84b;background:linear-gradient(135deg,#fff6d6,var(--carte));box-shadow:0 0 0 2px rgba(232,184,75,.35)}
+.t-emoji{display:block;font-size:1.9rem;line-height:1.2}
+.trophee b{display:block;margin-top:2px}
+#toasts{position:fixed;right:16px;bottom:16px;z-index:9500;display:flex;flex-direction:column;gap:8px;max-width:calc(100vw - 32px)}
+.toast{display:flex;gap:12px;align-items:center;background:var(--carte);border:2px solid #e8b84b;border-radius:14px;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.25);animation:toast .45s ease-out}
+.toast-emoji{font-size:2rem}
+@keyframes toast{from{transform:translateX(120%);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.toast{animation:none}}
