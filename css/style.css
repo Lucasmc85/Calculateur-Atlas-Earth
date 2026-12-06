@@ -124,3 +124,33 @@ html.noel select{background:#f3ece0}
 .toast-emoji{font-size:2rem}
 @keyframes toast{from{transform:translateX(120%);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.toast{animation:none}}
+
+/* ===== v5.2 ===== */
+/* Fond animé : derrière le contenu */
+#fond-argent{z-index:-1}
+/* Contraste du pied de page (≥ 4,5:1) */
+.pied{background:linear-gradient(135deg,#1d7a4b,#12696e)}
+.pied-texte{opacity:1}
+.pastilles span{background:rgba(0,0,0,.25);border-color:rgba(255,255,255,.45);font-size:.85rem;font-weight:600}
+.pied-signature{opacity:.95;font-size:.85rem}
+/* Boutons du haut : sur mobile, regroupés derrière ⚙️ */
+.outils{position:relative}
+#btn-outils{display:none}
+#outils-panneau{display:flex;gap:8px;align-items:center}
+#fond-menu{display:none}
+@media (max-width:700px){
+ .barre{gap:8px;padding:0 10px}
+ .barre h1{font-size:1.4rem;line-height:1}
+ .h1-texte{display:none}
+ #btn-outils{display:inline-block;font-size:1.2rem;line-height:1;padding:6px 10px}
+ #outils-panneau{display:none;position:absolute;right:0;top:calc(100% + 14px);flex-direction:column;align-items:stretch;gap:6px;min-width:210px;max-width:calc(100vw - 20px);padding:10px;background:var(--carte);border:1px solid var(--bord);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.28);z-index:30}
+ .outils.ouvert #outils-panneau{display:flex}
+ #outils-panneau button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--surligne);color:var(--texte);border:1px solid var(--bord)}
+ #outils-panneau button:hover{background:var(--bord)}
+ #outils-panneau button[aria-pressed=true]{background:var(--vert);color:#fff;border-color:var(--vert);box-shadow:none}
+ #outils-panneau .txt{display:inline}
+ body.menu-ouvert #fond-menu{display:block;position:fixed;left:0;right:0;top:60px;bottom:0;background:rgba(0,0,0,.4);z-index:9}
+}
+/* Longs nombres (ex. « €0.542246 » en anglais) : ils passent à la ligne au lieu de déborder de leur tuile */
+.tuile{min-width:0;overflow-wrap:anywhere}
+@media (max-width:700px){.enorme{font-size:1.55rem}}

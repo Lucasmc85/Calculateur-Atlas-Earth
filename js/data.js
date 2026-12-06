@@ -11,7 +11,7 @@ const NOMS = { commune: tr("⚪ Communes"), rare: tr("🔵 Rares"), epique: tr("
 // Paliers de badges : [à partir de X badges, bonus de loyer]
 const PALIERS_BADGES = [[1, 0.05], [11, 0.10], [31, 0.15], [61, 0.20], [101, 0.25]];
 
-const VERSION = "5.1";
+const VERSION = "5.2";
 
 // Boost vidéo (localisation France) : [de X parcelles, à Y parcelles (null = sans limite), multiplicateur, taille du palier]
 const PALIERS_BOOST_FR = [
@@ -30,10 +30,11 @@ const PALIERS_BOOST_FR = [
 // Coûts en Atlas Bucks (AB) – modifie ici si le jeu change
 const COUT_BADGE = 200;        // un badge
 const COUT_LEGENDAIRE = 2500;  // améliorer une parcelle en Légendaire
-const AB_USD_BAS = 1 / 25;     // conversion du loyer : 25 AB pour 1 $
+const AB_PAR_USD = 25;         // conversion du loyer : 25 AB pour 1 $
+const AB_USD_BAS = 1 / AB_PAR_USD;
 const AB_USD_HAUT = 0.05;      // prix d’achat approximatif : 100 AB ≈ 5 $
 
-// Boost vidéo (États-Unis) : même format. Utilisé quand le site est en anglais.
+// Boost vidéo (États-Unis) : même format. Utilisé quand le « Pays du boost » est les États-Unis.
 const PALIERS_BOOST_US = [
   [1, 150, 30, "150 parcels"],
   [151, 220, 20, "70 parcels"],
@@ -48,5 +49,3 @@ const PALIERS_BOOST_US = [
   [1101, 1500, 3, "400 parcels"],
   [1501, null, 2, "Unlimited"]
 ];
-// Tableau utilisé par tout le site : France en français, États-Unis en anglais
-const PALIERS_BOOST = LANG === "en" ? PALIERS_BOOST_US : PALIERS_BOOST_FR;

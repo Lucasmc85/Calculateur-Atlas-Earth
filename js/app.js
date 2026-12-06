@@ -1,21 +1,150 @@
 // ===== État du site, sauvegardé dans le navigateur =====
-let etat = { n: { commune: 0, rare: 0, epique: 0, legendaire: 0 }, badges: 0, mult: 1, heures: 3, auto: true, prix: 100, gratuites: 0, badgesGratuits: 0, ameliorees: 0, eur: 1.11, menu: null, lang: LANG, investi: 0, retire: 0, curseur: true, noel: false, argent: true, butMontant: 1, butDevise: "usd", butPeriode: "jour", loyerActuel: 0, loyerDate: null, objectif: 5, succes: {}, pagesVues: [], jours: [], nbSauvegardes: 0, clics: 0, butChanges: 0, nuit: false, historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50 };
-try {
-  const t = localStorage.getItem("ae-calc");
-  if (t) etat = Object.assign(etat, JSON.parse(t));
-} catch (e) {}
+const CLE_STOCKAGE = "ae-calc";
+const MAX_POINTS = 500;
+// Valeurs par défaut : les effets visuels (fond animé, curseur) sont désactivés pour les nouveaux visiteurs
+const DEFAUTS = { n: { commune: 0, rare: 0, epique: 0, legendaire: 0 }, badges: 0, mult: 1, heures: 3, auto: true, prix: 100, gratuites: 0, badgesGratuits: 0, ameliorees: 0, eur: 1.11, menu: null, lang: LANG,
+  investi: 0, retire: 0, curseur: false, noel: false, argent: false, paysBoost: LANG === "en" ? "us" : "fr", butMontant: 1, butDevise: "usd", butPeriode: "jour",
+  loyerActuel: 0, loyerDate: null, loyerRythme: null, objectif: 5, succes: {}, pagesVues: [], jours: [], nbSauvegardes: 0, clics: 0, butChanges: 0, nuit: false,
+  historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50 };
+const cloner = o => JSON.parse(JSON.stringify(o));
+
+// Validation : on ne garde que les clés connues, avec des valeurs du bon type et dans des bornes raisonnables.
+// Tout le reste est ignoré (y compris __proto__, du texte HTML, des nombres absurdes…).
+const nombreBorne = (v, min, max, entier) => {
+  if (typeof v === "boolean" || v === null || v === "" || (typeof v === "object")) return undefined;
+  const x = Number(v);
+  if (!Number.isFinite(x)) return undefined;
+  return Math.min(max, Math.max(min, entier ? Math.floor(x) : x));
+};
+const dateIso = v => {
+  if (typeof v !== "string" || v.length > 40) return undefined;
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? new Date(t).toISOString() : undefined;
+};
+const booleen = v => typeof v === "boolean" ? v : undefined;
+const choix = liste => v => liste.includes(v) ? v : undefined;
+const VALIDATEURS = {
+  n: v => {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+    const r = {};
+    for (const k of ["commune", "rare", "epique", "legendaire"]) {
+      const x = Object.prototype.hasOwnProperty.call(v, k) ? nombreBorne(v[k], 0, 1e7, true) : 0;
+      r[k] = x === undefined ? 0 : x;
+    }
+    return r;
+  },
+  badges: v => nombreBorne(v, 0, 10000, true), mult: v => nombreBorne(v, 0, 1000), heures: v => nombreBorne(v, 0, 24), auto: booleen,
+  prix: v => nombreBorne(v, 0, 1e6), gratuites: v => nombreBorne(v, 0, 1e7, true), badgesGratuits: v => nombreBorne(v, 0, 10000, true), ameliorees: v => nombreBorne(v, 0, 1e7, true),
+  eur: v => nombreBorne(v, 0.01, 1000), menu: v => (v === null || typeof v === "boolean") ? v : undefined, lang: choix(["fr", "en"]),
+  investi: v => nombreBorne(v, 0, 1e9), retire: v => nombreBorne(v, 0, 1e9), curseur: booleen, noel: booleen, argent: booleen, paysBoost: choix(["fr", "us"]),
+  butMontant: v => nombreBorne(v, 0, 1e9), butDevise: choix(["usd", "eur"]), butPeriode: choix(["jour", "semaine", "mois", "an"]),
+  loyerActuel: v => nombreBorne(v, 0, 1e9), loyerDate: v => v === null ? null : dateIso(v), loyerRythme: v => v === null ? null : nombreBorne(v, 0, 1),
+  objectif: v => nombreBorne(v, 0, 1e9),
+  succes: v => {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+    const ids = new Set(SUCCES.map(x => x.id)), r = {};
+    for (const id of Object.keys(v)) { if (!ids.has(id)) continue; const d = dateIso(v[id]); if (d) r[id] = d; }
+    return r;
+  },
+  pagesVues: v => Array.isArray(v) ? [...new Set(v.filter(x => typeof x === "string" && /^[a-z]{2,20}$/.test(x)))].slice(0, 30) : undefined,
+  jours: v => Array.isArray(v) ? [...new Set(v.filter(x => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x)))].sort().slice(-60) : undefined,
+  nbSauvegardes: v => nombreBorne(v, 0, 1e9, true), clics: v => nombreBorne(v, 0, 1e9, true), butChanges: v => nombreBorne(v, 0, 1e9, true), nuit: booleen,
+  historique: v => {
+    if (!Array.isArray(v)) return undefined;
+    const r = [];
+    for (const p of v) {
+      if (!p || typeof p !== "object") continue;
+      const d = dateIso(p.d), n = nombreBorne(p.n, 0, 1e7, true), m = nombreBorne(p.m, 0, 1e9);
+      if (d !== undefined && n !== undefined && m !== undefined) r.push({ d, n, m });
+    }
+    return r.slice(-MAX_POINTS);
+  },
+  srbActif: booleen, srbEvents: v => nombreBorne(v, 0, 100), srbDuree: v => nombreBorne(v, 0, 720), srbHeures: v => nombreBorne(v, 0, 24), srbMult: v => nombreBorne(v, 0, 1000)
+};
+function nettoyerEtat(brut, rapport) {
+  const sortie = {};
+  if (!brut || typeof brut !== "object" || Array.isArray(brut)) return sortie;
+  for (const k of Object.keys(VALIDATEURS)) {
+    if (!Object.prototype.hasOwnProperty.call(brut, k)) continue;
+    const v = VALIDATEURS[k](brut[k]);
+    if (v === undefined) { if (rapport) rapport.rejets++; continue; }
+    sortie[k] = v;
+  }
+  return sortie;
+}
+function lireStockage(rapport) {
+  try { const t = localStorage.getItem(CLE_STOCKAGE); return t ? nettoyerEtat(JSON.parse(t), rapport) : {}; } catch (e) { return {}; }
+}
+
+let etat = cloner(DEFAUTS);
+Object.assign(etat, lireStockage());
+let instantane = cloner(etat);   // dernier état connu du stockage : sert à repérer ce que CET onglet a modifié
+
+// Plusieurs onglets : on ne réécrit que les clés modifiées par cet onglet, sur la version la plus récente du stockage
+const memeValeur = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function fusionnerListe(base, moi, stocke, cle) {
+  const kb = new Set(base.map(cle)), km = new Set(moi.map(cle));
+  const retires = new Set([...kb].filter(k => !km.has(k)));
+  const res = stocke.filter(x => !retires.has(cle(x))), deja = new Set(res.map(cle));
+  for (const x of moi) if (!kb.has(cle(x)) && !deja.has(cle(x))) { res.push(x); deja.add(cle(x)); }
+  return res;
+}
+function fusionner(base, moi, stocke) {
+  const res = cloner(stocke);
+  for (const k of Object.keys(DEFAUTS)) {
+    if (memeValeur(moi[k], base[k])) continue;                       // non modifié par cet onglet
+    if (k === "n" || k === "succes") {
+      for (const sk of new Set([...Object.keys(moi[k] || {}), ...Object.keys(base[k] || {})]))
+        if (!memeValeur(moi[k][sk], base[k][sk])) { if (moi[k][sk] === undefined) delete res[k][sk]; else res[k][sk] = moi[k][sk]; }
+    } else if (k === "historique") {
+      res[k] = fusionnerListe(base[k], moi[k], res[k], p => p.d).sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0);
+      while (res[k].length > MAX_POINTS) res[k].splice(1, 1);
+    } else if (k === "jours") res[k] = fusionnerListe(base[k], moi[k], res[k], x => x).sort().slice(-60);
+    else if (k === "pagesVues") res[k] = fusionnerListe(base[k], moi[k], res[k], x => x);
+    else res[k] = moi[k];
+  }
+  return res;
+}
 function sauver() {
-  try { localStorage.setItem("ae-calc", JSON.stringify(etat)); } catch (e) {}
+  try {
+    const stocke = Object.assign(cloner(DEFAUTS), lireStockage());
+    const fusion = fusionner(instantane, etat, stocke);
+    const texte = JSON.stringify(fusion);
+    if (localStorage.getItem(CLE_STOCKAGE) !== texte) localStorage.setItem(CLE_STOCKAGE, texte);
+    Object.assign(etat, fusion);          // on garde aussi ce que les autres onglets ont modifié
+    instantane = cloner(fusion);
+  } catch (e) {}
   if (typeof planifierVerif === "function") planifierVerif();
+}
+// Récupère les modifications faites dans d'autres onglets (sans écrire), en gardant les nôtres
+function synchroniser() {
+  try {
+    const stocke = Object.assign(cloner(DEFAUTS), lireStockage());
+    Object.assign(etat, fusionner(instantane, etat, stocke));
+    instantane = cloner(stocke);
+  } catch (e) {}
 }
 
 // ===== Petites fonctions utiles =====
 const $ = s => document.querySelector(s);
 
-function fmt(v) {
-  if (!v) return "0";
-  const d = v >= 100 ? 2 : v >= 1 ? 4 : v >= 0.01 ? 6 : v >= 1e-4 ? 8 : 11;
-  return v.toLocaleString(loc(), { minimumFractionDigits: 2, maximumFractionDigits: d });
+// Convertit une valeur en nombre sûr : à utiliser avant d'insérer une valeur dans du HTML
+const num = v => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+const valeurChamp = v => (+v === 0 ? "" : String(v));               // champ vide (placeholder « 0 ») quand la valeur est 0
+function initChamp(el) { el.placeholder = "0"; el.addEventListener("focus", () => el.select()); }
+// Pays du boost : réglage indépendant de la langue
+const paliersActifs = () => etat.paysBoost === "us" ? PALIERS_BOOST_US : PALIERS_BOOST_FR;
+const nomPays = () => tr(etat.paysBoost === "us" ? "États-Unis" : "France");
+function lierPays(apres) {
+  const el = $("#paysBoost");
+  if (!el) return;
+  el.value = etat.paysBoost;
+  el.addEventListener("change", () => { etat.paysBoost = el.value === "us" ? "us" : "fr"; sauver(); majPied(); apres(); });
+}
+
+function fmt(v) {                         // au moins 2 décimales ; 0 s'affiche « 0,00 » ; valable aussi pour les négatifs
+  const a = Math.abs(v), d = a >= 100 ? 2 : a >= 1 ? 4 : a >= 0.01 ? 6 : a >= 1e-4 ? 8 : 11;
+  return (Number.isFinite(a) && a > 0 ? v : 0).toLocaleString(loc(), { minimumFractionDigits: 2, maximumFractionDigits: d });
 }
 const devise = (v, s) => LANG === "en" ? (v < 0 ? "−" : "") + s + fmt(Math.abs(v)) : fmt(v) + " " + s;
 const usd = v => devise(v, "$");
@@ -30,11 +159,11 @@ function bonusBadges(b) {
   return r;
 }
 
-// Multiplicateur de boost : tableau "Boost vidéo" (France) ou valeur saisie à la main
+// Multiplicateur de boost : tableau "Boost vidéo" du pays choisi, ou valeur saisie à la main
 function multiplicateur() {
   if (etat.auto) {
     const n = nbParcelles();
-    for (const p of PALIERS_BOOST)
+    for (const p of paliersActifs())
       if (n >= p[0] && (p[1] === null || n <= p[1])) return p[2];
   }
   return +etat.mult || 1;
@@ -71,7 +200,8 @@ function tableau(entetes, lignes, choisi) {
 // Relie un champ <input id=...> à etat[cle]
 function lierChamp(id, cle, apres) {
   const el = $("#" + id);
-  el.value = etat[cle];
+  initChamp(el);
+  el.value = valeurChamp(etat[cle]);
   el.addEventListener("input", () => { etat[cle] = Math.max(0, +el.value || 0); sauver(); apres(); });
 }
 function lierHeures(apres) {
@@ -104,16 +234,18 @@ function initStats() {
       tr("<div><div class='gris'>🌍 Parcelles</div><div class='gros'>") + nbParcelles() + "</div></div>" +
       tr("<div><div class='gris'>🏅 Bonus badges</div><div class='gros'>+") + Math.round(bonusBadges(+etat.badges || 0) * 100) + " %</div></div>" +
       tr("<div><div class='gris'>🚀 Multiplicateur utilisé</div><div class='gros'>×") + fmt(m) + "</div></div>" +
-      tr("<div><div class='gris'>💰 Par jour (") + etat.heures + tr(" h de boost") + (etat.srbActif ? " + SRB" : "") + ")</div><div class='gros'>" + usd(jourMoyen(base, m, etat.heures)) + "</div></div></div>";
+      tr("<div><div class='gris'>💰 Par jour (") + num(etat.heures) + tr(" h de boost") + (etat.srbActif ? " + SRB" : "") + ")</div><div class='gros'>" + usd(jourMoyen(base, m, etat.heures)) + "</div></div></div>";
   };
   for (const k in TAUX) {
     const el = $("#n-" + k);
-    el.value = etat.n[k];
+    initChamp(el);
+    el.value = valeurChamp(etat.n[k]);
     el.addEventListener("input", () => { etat.n[k] = Math.max(0, +el.value || 0); sauver(); resume(); planifierPoint(); });
   }
   lierChamp("badges", "badges", () => { resume(); planifierPoint(); });
   lierChamp("mult", "mult", resume);
   lierAuto(resume);
+  lierPays(resume);
   lierHeures(resume);
   enregistrerPoint();
   resume();
@@ -122,7 +254,7 @@ function initStats() {
 // ===== Page : Revenus =====
 function initRevenus() {
   const afficher = () => {
-    const base = loyerBase(), m = multiplicateur(), h = etat.heures;
+    const base = loyerBase(), m = multiplicateur(), h = num(etat.heures);
     const jour = jourMoyen(base, m, h), moy = jour / 86400;
     $("#t-base").innerHTML = tableau(["", tr("Par seconde"), tr("Par minute"), tr("Par heure")], [
       [tr("Sans boost"), usd(base), usd(base * 60), usd(base * 3600)],
@@ -166,26 +298,33 @@ function initRevenus() {
 function initBoost() {
   const afficher = () => {
     const n = nbParcelles();
-    $("#paliers-boost").innerHTML = PALIERS_BOOST.map(p => {
+    $("#titre-boost").textContent = tr("🎬 Multiplicateurs du boost vidéo") + " (" + nomPays() + ")";
+    $("#paliers-boost").innerHTML = paliersActifs().map(p => {
       const actif = n >= p[0] && (p[1] === null || n <= p[1]);
       return "<tr" + (actif ? " class='choisi'" : "") + "><td>" + n1(p[0]) + (p[1] === null ? tr(" et plus") : tr(" à ") + n1(p[1])) +
-        "</td><td>" + p[2] + "x</td><td>" + p[3] + "</td></tr>";
+        "</td><td>" + p[2] + "x</td><td>" + (p[1] === null ? tr("Illimité") : tr("{0} parcelles").replace("{0}", () => n1(p[1] - p[0] + 1))) + "</td></tr>";
     }).join("");
     $("#nb-parcelles").textContent = n;
     $("#mult-actuel").textContent = "×" + fmt(multiplicateur());
   };
   lierAuto(afficher);
+  lierPays(afficher);
   afficher();
 }
 
 // ===== Page : Badges =====
 function initBadges() {
+  $("#paliers-badges").innerHTML = PALIERS_BADGES.map((p, i) => {
+    const suiv = PALIERS_BADGES[i + 1];
+    return "<tr><td>" + (suiv ? p[0] + tr(" à ") + (suiv[0] - 1) : p[0] + tr(" et plus")) + "</td><td>+" + Math.round(p[1] * 100) + " %</td></tr>";
+  }).join("");
+  $("#note-badges").textContent = tr("Un badge coûte {0} Atlas Bucks ; 1 $ de loyer = {1} Atlas Bucks.").replace("{0}", () => n1(COUT_BADGE)).replace("{1}", () => n1(AB_PAR_USD));
   const afficher = () => {
     const b = +etat.badges || 0;
     $("#bonus").textContent = "+" + Math.round(bonusBadges(b) * 100) + " %";
     const suivant = PALIERS_BADGES.find(p => p[0] > b);
     $("#prochain").textContent = suivant
-      ? tr("Prochain palier : ") + suivant[0] + " badges (+" + Math.round(suivant[1] * 100) + tr(" %), soit ") + (suivant[0] - b) + tr(" badge(s) de plus : ") + (suivant[0] - b) * 200 + tr(" Atlas Bucks (environ ") + usd((suivant[0] - b) * 200 / 25) + ")."
+      ? tr("Prochain palier : ") + suivant[0] + " badges (+" + Math.round(suivant[1] * 100) + tr(" %), soit ") + (suivant[0] - b) + tr(" badge(s) de plus : ") + (suivant[0] - b) * COUT_BADGE + tr(" Atlas Bucks (environ ") + usd((suivant[0] - b) * COUT_BADGE / AB_PAR_USD) + ")."
       : tr("Palier maximum atteint (+25 %).");
   };
   lierChamp("badges", "badges", () => { afficher(); planifierPoint(); });
@@ -195,7 +334,7 @@ function initBadges() {
 // ===== Page : Infos =====
 function initInfos() {
   $("#taux").innerHTML = Object.keys(TAUX).map(k =>
-    "<tr><td>" + NOMS[k] + "</td><td>" + dollarTxt(TAUX[k].toFixed(10)) + "</td><td>" + usd(TAUX[k] * 86400) + "</td><td>" + usd(TAUX[k] * 31536000) + "</td></tr>").join("");
+    "<tr><td>" + NOMS[k] + "</td><td>" + dollarTxt(TAUX[k].toLocaleString(loc(), { minimumFractionDigits: 10, maximumFractionDigits: 10 })) + "</td><td>" + usd(TAUX[k] * 86400) + "</td><td>" + usd(TAUX[k] * 31536000) + "</td></tr>").join("");
 }
 
 // ===== Calculs communs aux pages Mon compte et Euros =====
@@ -209,7 +348,7 @@ function duree(sec) {
   return n1(sec / 31536000) + tr(" ans");
 }
 function bilan() {
-  const n = nbParcelles(), base = loyerBase(), m = multiplicateur(), h = etat.heures;
+  const n = nbParcelles(), base = loyerBase(), m = multiplicateur(), h = num(etat.heures);
   const jour = jourMoyen(base, m, h);
   let brut = 0;
   for (const k in TAUX) brut += (+etat.n[k] || 0) * TAUX[k];
@@ -250,7 +389,7 @@ function initCompte() {
     const lege = b.n ? (+etat.n.legendaire || 0) / b.n * 100 : 0;
     const li = [
       tr("Pendant que tu lis cette page (30 s), tu gagnes <b>") + usd(moy * 30) + "</b>.",
-      tr("Chaque jour, ton loyer vaut <b>") + n1(b.jour * 25) + " Atlas Bucks</b> (" + n1(b.jour * 25 * 30) + tr(" par mois)."),
+      tr("Chaque jour, ton loyer vaut <b>") + n1(b.jour * AB_PAR_USD) + " Atlas Bucks</b> (" + n1(b.jour * AB_PAR_USD * 30) + tr(" par mois)."),
       tr("Gagner 1 Atlas Buck te prend <b>") + duree(AB_USD_BAS / moy) + "</b>.",
       tr("Ton loyer seul te paie une parcelle de plus tous les <b>") + duree((+etat.prix || 0) * AB_USD_BAS / moy) + "</b>.",
       tr("Le boost ajoute <b>") + usd(b.gainBoost) + tr("</b> par an, soit ") + n1(part) + tr(" % de tes revenus."),
@@ -263,12 +402,16 @@ function initCompte() {
   for (const id of ["prix", "gratuites", "badgesGratuits", "ameliorees", "investi", "retire"]) lierChamp(id, id, afficher);
   afficher();
 
-  // --- Objectif de retrait : loyer estimé en direct ---
+  // --- Objectif de retrait : loyer estimé en direct, avec le rythme de revenu mémorisé à la saisie ---
+  const rythmeActuel = () => bilan().jour / 86400;
   const afficherObj = () => {
-    const b = bilan(), moy = b.jour / 86400, obj = +etat.objectif || 0, t = +etat.eur || 1.11;
+    const moy = rythmeActuel(), obj = +etat.objectif || 0, t = +etat.eur || 1.11;
+    if (etat.loyerDate && (etat.loyerRythme === null || etat.loyerRythme === undefined)) { etat.loyerRythme = moy; sauver(); }   // anciennes données : on fige le rythme actuel
+    const rythme = etat.loyerDate ? (+etat.loyerRythme || 0) : moy;
     const depuis = etat.loyerDate ? (Date.now() - new Date(etat.loyerDate).getTime()) / 1000 : 0;
-    const est = (+etat.loyerActuel || 0) + moy * depuis;
+    const est = (+etat.loyerActuel || 0) + rythme * depuis;
     const pct = obj ? Math.min(100, est / obj * 100) : 0, reste = Math.max(0, obj - est);
+    const change = !!etat.loyerDate && Math.abs(moy - rythme) > rythme * 0.01 + 1e-15;
     let msg;
     if (!obj) msg = tr("Choisis un objectif.");
     else if (est >= obj) msg = tr("🎉 <b>Objectif atteint !</b> Tu peux passer à l’action dans l’app.");
@@ -280,15 +423,29 @@ function initCompte() {
     }
     $("#obj-resultat").innerHTML = "<div class='jauge'><div style='width:" + pct + "%'></div></div>" +
       tr("<p>💰 Loyer estimé : <b>") + usd(est) + tr("</b> sur ") + usd(obj) + " (" + n1(pct) + tr(" %, environ ") + eur(obj / t) + ")</p><p>" + msg + "</p>" +
-      (etat.loyerDate ? tr("<p class='gris'>Loyer saisi le ") + dateFr(etat.loyerDate) + " · " + heureFr(etat.loyerDate) + ".</p>" : "");
+      (etat.loyerDate ? tr("<p class='gris'>Loyer saisi le ") + dateFr(etat.loyerDate) + " · " + heureFr(etat.loyerDate) + ".</p>" : "") +
+      (change ? tr("<p class='gris'>⚠️ Ton rythme de revenu a changé depuis la saisie (de {0} à {1} par jour). L’estimation garde l’ancien rythme jusqu’à ta prochaine saisie.</p>")
+        .replace("{0}", () => usd(rythme * 86400)).replace("{1}", () => usd(moy * 86400)) + tr("<p><button id='btn-recaler'>Recaler maintenant</button></p>") : "");
   };
   const champ = $("#loyerActuel");
-  champ.value = etat.loyerActuel;
-  champ.addEventListener("input", () => { etat.loyerActuel = Math.max(0, +champ.value || 0); etat.loyerDate = new Date().toISOString(); sauver(); afficherObj(); });
+  initChamp(champ);
+  champ.value = valeurChamp(etat.loyerActuel);
+  champ.addEventListener("input", () => {
+    etat.loyerActuel = Math.max(0, +champ.value || 0); etat.loyerDate = new Date().toISOString(); etat.loyerRythme = rythmeActuel();
+    sauver(); afficherObj();
+  });
   lierChamp("objectif", "objectif", afficherObj);
   $("#btn-obj1").addEventListener("click", () => { etat.objectif = 1; $("#objectif").value = 1; sauver(); afficherObj(); });
   $("#btn-obj5").addEventListener("click", () => { etat.objectif = 5; $("#objectif").value = 5; sauver(); afficherObj(); });
-  $("#btn-zero").addEventListener("click", () => { etat.loyerActuel = 0; etat.loyerDate = new Date().toISOString(); champ.value = 0; sauver(); afficherObj(); });
+  $("#btn-zero").addEventListener("click", () => {
+    etat.loyerActuel = 0; etat.loyerDate = new Date().toISOString(); etat.loyerRythme = rythmeActuel(); champ.value = ""; sauver(); afficherObj();
+  });
+  $("#obj-resultat").addEventListener("click", e => {          // « Recaler maintenant » : on fige l'estimation actuelle avec le nouveau rythme
+    if (!e.target.closest("#btn-recaler")) return;
+    const r = +etat.loyerRythme || 0, depuis = (Date.now() - new Date(etat.loyerDate).getTime()) / 1000;
+    etat.loyerActuel = (+etat.loyerActuel || 0) + r * depuis; etat.loyerDate = new Date().toISOString(); etat.loyerRythme = rythmeActuel();
+    champ.value = valeurChamp(+etat.loyerActuel.toFixed(8)); sauver(); afficherObj();
+  });
   afficherObj();
   setInterval(afficherObj, 1000);
 }
@@ -313,16 +470,26 @@ function initEuros() {
 }
 
 // ===== Historique : un point à chaque changement de parcelles ou de badges =====
-let minuterie = null;
+let minuterie = null, valeurPlanifiee = "";
+const DELAI_POINT = 4500, FENETRE_REMPLACEMENT = 10 * 60 * 1000;
+const signature = () => nbParcelles() + "|" + loyerBase();
 function enregistrerPoint(force) {
+  synchroniser();                                  // on part des données les plus récentes (autres onglets)
   const p = { d: new Date().toISOString(), n: nbParcelles(), m: loyerBase() * 86400 * 30 };
   if (!p.n) return;
   const h = etat.historique, dernier = h[h.length - 1];
   if (!force && dernier && dernier.n === p.n && Math.abs(dernier.m - p.m) < 1e-9) return;
-  h.push(p);
+  if (!force && dernier && Date.now() - Date.parse(dernier.d) < FENETRE_REMPLACEMENT) h[h.length - 1] = p;   // changements rapprochés : on met à jour le dernier point
+  else h.push(p);
+  while (h.length > MAX_POINTS) h.splice(1, 1);    // on garde le premier point et les plus récents
   sauver();
 }
-function planifierPoint() { clearTimeout(minuterie); minuterie = setTimeout(() => enregistrerPoint(), 1500); }
+// Le point n'est créé que si la valeur est restée stable pendant le délai (pas de point en pleine frappe)
+function planifierPoint() {
+  valeurPlanifiee = signature();
+  clearTimeout(minuterie);
+  minuterie = setTimeout(() => { if (signature() === valeurPlanifiee) enregistrerPoint(); else planifierPoint(); }, DELAI_POINT);
+}
 const zero = v => String(v).padStart(2, "0");
 // Dates et heures : jj/mm/aaaa et 24 h en français, « Dec 5, 2026 » et 12 h en anglais
 const dateFr = iso => {
@@ -356,9 +523,13 @@ function graphe(pts) {
   s += "<polyline points='" + ligne(p => yN(p.n)) + "' fill='none' stroke='#1c6fb0' stroke-width='2.5' stroke-dasharray='6 4'/>";
   s += "<polyline points='" + ligne(p => yM(p.m)) + "' fill='none' stroke='#2f9e62' stroke-width='3'/>";
   pts.forEach((p, i) => {
-    const info = dateFr(p.d) + tr(" : ") + p.n + tr(" parcelles, ") + usd(p.m) + tr(" par mois");
+    const info = dateFr(p.d) + tr(" : ") + num(p.n) + tr(" parcelles, ") + usd(num(p.m)) + tr(" par mois");
     s += "<circle cx='" + x(i) + "' cy='" + yM(p.m) + "' r='5' fill='#2f9e62' stroke='#f4f7ef' stroke-width='2'><title>" + info + "</title></circle>" +
       "<circle cx='" + x(i) + "' cy='" + yN(p.n) + "' r='4' fill='#1c6fb0' stroke='#f4f7ef' stroke-width='1.5'><title>" + info + "</title></circle>";
+  });
+  pts.forEach((p, i) => {          // zones de toucher plus grandes (invisibles) : un clic ou un tap affiche le détail sous le graphique
+    s += "<circle cx='" + x(i) + "' cy='" + yM(p.m) + "' r='13' fill='transparent' data-i='" + i + "' style='cursor:pointer'></circle>" +
+      "<circle cx='" + x(i) + "' cy='" + yN(p.n) + "' r='13' fill='transparent' data-i='" + i + "' style='cursor:pointer'></circle>";
   });
   const pas = Math.max(1, Math.ceil(pts.length / 6));
   pts.forEach((p, i) => {
@@ -379,12 +550,12 @@ function initEvolution() {
       $("#resume-evol").innerHTML = ""; $("#liste-points").innerHTML = "";
       return;
     }
-    $("#graphe").innerHTML = graphe(h);
+    $("#graphe").innerHTML = graphe(h) + "<p id='info-point' class='gris' aria-live='polite'>" + tr("Touche un point pour voir le détail.") + "</p>";
     const p0 = h[0], p1 = h[h.length - 1], hausse = p0.m ? (p1.m / p0.m - 1) * 100 : 0;
     $("#resume-evol").innerHTML = "<div class='grille'>" +
       tuile(tr("📅 Depuis le"), dateFr(p0.d)) + tuile(tr("🌍 Parcelles ajoutées"), (p1.n >= p0.n ? "+" : "") + n1(p1.n - p0.n)) +
       tuile(tr("💰 Revenu mensuel actuel"), usd(p1.m)) + tuile(tr("📈 Hausse du revenu"), (hausse >= 0 ? "+" : "") + n1(hausse) + " %") + "</div>";
-    const lignes = h.map((p, i) => [dateFr(p.d) + " " + heureFr(p.d), n1(p.n), usd(p.m),
+    const lignes = h.map((p, i) => [dateFr(p.d) + " " + heureFr(p.d), n1(num(p.n)), usd(num(p.m)),
       i ? (p.n - h[i - 1].n >= 0 ? "+" : "") + n1(p.n - h[i - 1].n) : "—",
       "<button data-sup='" + i + tr("' title='Supprimer ce point'>🗑️</button>")]).reverse();
     $("#liste-points").innerHTML = tableau(["Date", tr("Parcelles"), tr("Revenu mensuel"), tr("Écart"), ""], lignes);
@@ -393,6 +564,10 @@ function initEvolution() {
     const b = e.target.closest("button");
     if (!b || b.dataset.sup === undefined) return;
     etat.historique.splice(+b.dataset.sup, 1); sauver(); afficher();
+  });
+  $("#graphe").addEventListener("click", e => {             // clic ou tap sur un point : détail affiché sous le graphique
+    const c = e.target.closest("[data-i]"), p = c ? etat.historique[+c.dataset.i] : null;
+    if (p) $("#info-point").innerHTML = "<b>" + dateFr(p.d) + " · " + heureFr(p.d) + "</b> — " + n1(num(p.n)) + tr(" parcelles, ") + usd(num(p.m)) + tr(" par mois");
   });
   $("#btn-point").addEventListener("click", () => { enregistrerPoint(true); afficher(); });
   $("#btn-dernier").addEventListener("click", () => { etat.historique.pop(); sauver(); afficher(); });
@@ -427,6 +602,7 @@ function appliquerCurseur() {
 // Animation au clic : anneau doré + pièces et pousses qui s’envolent
 document.addEventListener("click", e => {
   if (!etat.curseur || !e.detail) return;
+  synchroniser();
   etat.clics = (etat.clics || 0) + 1;
   sauver();
   const fx = document.createElement("div");
@@ -445,7 +621,7 @@ document.addEventListener("click", e => {
 // ===== Page : Objectif de revenu =====
 // Paliers de boost utilisés (tableau France, ou multiplicateur manuel)
 function paliersBoost() {
-  if (etat.auto) return PALIERS_BOOST.map(p => ({ lo: p[0], hi: p[1], m: p[2] }));
+  if (etat.auto) return paliersActifs().map(p => ({ lo: p[0], hi: p[1], m: p[2] }));
   return [{ lo: 1, hi: null, m: +etat.mult || 1 }];
 }
 // Revenu moyen par parcelle (et par seconde) de ton mélange actuel ; communes si le compte est vide
@@ -484,7 +660,7 @@ function initObjectif() {
       ? "= " + usd(cible) + tr(" par jour · ") + usd(cible * 7) + tr(" par semaine · ") + usd(cible * 30) + tr(" par mois · ") + usd(cible * 365) + tr(" par an (environ ") + eur(cible * 30 / t) + tr(" par mois)") : "";
     if (!cible) { $("#but-resultat").innerHTML = tr("<div class='info'>Indique un montant à gagner pour voir ce qu’il te faut.</div>"); return; }
 
-    const b = bilan(), n = b.n, badges = +etat.badges || 0, bonus = bonusBadges(badges), h = etat.heures, rBar = rendementMoyen();
+    const b = bilan(), n = b.n, badges = +etat.badges || 0, bonus = bonusBadges(badges), h = num(etat.heures), rBar = rendementMoyen();
     const r = besoinParcelles(cible, rBar, bonus, h);
     if (r.min === null) { $("#but-resultat").innerHTML = tr("<div class='alerte'>Avec ces réglages, l’objectif n’est pas atteignable : vérifie le multiplicateur de boost.</div>"); return; }
 
@@ -547,19 +723,30 @@ function initObjectif() {
 }
 
 // ===== Fond animé : billets et pièces qui tombent (thème normal) =====
-const argent = { cv: null, ctx: null, items: [], raf: 0 };
+// Désactivé par défaut. Dessiné derrière le contenu, net sur les écrans haute densité, en pause quand l'onglet est caché.
+const argent = { cv: null, ctx: null, items: [], raf: 0, dpr: 1, w: 0, h: 0 };
 const SYMBOLES = ["💵", "💵", "💵", "💸", "🪙", "🪙"];
+function tailleCanvas(o) {
+  o.dpr = Math.min(window.devicePixelRatio || 1, 2); o.w = window.innerWidth; o.h = window.innerHeight;
+  o.cv.width = Math.round(o.w * o.dpr); o.cv.height = Math.round(o.h * o.dpr);
+}
+function effacerCanvas(o) {
+  if (!o.ctx) return;
+  o.ctx.setTransform(1, 0, 0, 1, 0, 0);
+  o.ctx.clearRect(0, 0, o.cv.width, o.cv.height);
+}
 function initArgent() {
   const cv = document.createElement("canvas");
   cv.id = "fond-argent";
+  cv.setAttribute("aria-hidden", "true");
   document.body.appendChild(cv);
   argent.cv = cv; argent.ctx = cv.getContext("2d");
-  const taille = () => { cv.width = window.innerWidth; cv.height = window.innerHeight; };
-  taille();
-  window.addEventListener("resize", taille);
+  tailleCanvas(argent);
+  window.addEventListener("resize", () => tailleCanvas(argent));
 }
 function boucleArgent() {
-  const cv = argent.cv, ctx = argent.ctx, w = cv.width, h = cv.height;
+  const ctx = argent.ctx, w = argent.w, h = argent.h;
+  ctx.setTransform(argent.dpr, 0, 0, argent.dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   ctx.globalAlpha = 0.55; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (const f of argent.items) {
@@ -575,7 +762,7 @@ function boucleArgent() {
   argent.raf = requestAnimationFrame(boucleArgent);
 }
 function demarrerArgent() {
-  if (argent.raf || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (argent.raf || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const n = window.innerWidth < 700 ? 12 : 26;
   argent.items = Array.from({ length: n }, () => ({
     x: Math.random() * window.innerWidth, y: Math.random() * window.innerHeight,
@@ -587,7 +774,7 @@ function demarrerArgent() {
 function arreterArgent() {
   cancelAnimationFrame(argent.raf);
   argent.raf = 0;
-  if (argent.ctx) argent.ctx.clearRect(0, 0, argent.cv.width, argent.cv.height);
+  effacerCanvas(argent);
 }
 // Un seul fond à la fois : neige en mode Noël, sinon billets (si activé)
 function majFond() {
@@ -615,27 +802,28 @@ function majPied() {
   p.innerHTML = etat.noel
     ? tr("<div class='pied-logo'>🎄</div><div class='pied-titre'>Joyeux Noël !</div>") +
       tr("<div class='pied-texte'>Que tes loyers tombent aussi dru que les flocons ❄️</div>") +
-      tr("<div class='pastilles'><span>🎁 Mode Noël</span><span>✨ v") + VERSION + tr("</span><span>📍 France</span><span>💾 Données dans ton navigateur</span><span>⚠️ Non officiel</span></div>") +
+      tr("<div class='pastilles'><span>🎁 Mode Noël</span><span>✨ v") + VERSION + "</span><span>📍 " + nomPays() + tr("</span><span>💾 Données dans ton navigateur</span><span>⚠️ Non officiel</span></div>") +
       tr("<div class='pied-signature'>Fait avec ❤️💚 pour les propriétaires virtuels</div>")
     : tr("<div class='pied-logo'>🌍</div><div class='pied-titre'>Calculateur Atlas Earth</div>") +
       tr("<div class='pied-texte'>Suis ton empire de parcelles, ton loyer et tes boosts, seconde après seconde.</div>") +
-      "<div class='pastilles'><span>✨ v" + VERSION + tr("</span><span>📍 France</span><span>💾 Données dans ton navigateur</span><span>⚠️ Non officiel</span></div>") +
+      "<div class='pastilles'><span>✨ v" + VERSION + "</span><span>📍 " + nomPays() + tr("</span><span>💾 Données dans ton navigateur</span><span>⚠️ Non officiel</span></div>") +
       tr("<div class='pied-signature'>Fait avec 💚 pour les propriétaires virtuels</div>");
 }
 
 // Neige : flocons dessinés sur un canvas plein écran (ne bloque pas la souris)
-const neige = { cv: null, ctx: null, flocons: [], raf: 0 };
+const neige = { cv: null, ctx: null, flocons: [], raf: 0, dpr: 1, w: 0, h: 0 };
 function initNeige() {
   const cv = document.createElement("canvas");
   cv.id = "neige";
   document.body.appendChild(cv);
+  cv.setAttribute("aria-hidden", "true");
   neige.cv = cv; neige.ctx = cv.getContext("2d");
-  const taille = () => { cv.width = window.innerWidth; cv.height = window.innerHeight; };
-  taille();
-  window.addEventListener("resize", taille);
+  tailleCanvas(neige);
+  window.addEventListener("resize", () => tailleCanvas(neige));
 }
 function boucleNeige() {
-  const cv = neige.cv, ctx = neige.ctx, w = cv.width, h = cv.height;
+  const ctx = neige.ctx, w = neige.w, h = neige.h;
+  ctx.setTransform(neige.dpr, 0, 0, neige.dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   for (const f of neige.flocons) {
     f.y += f.vy; f.phase += 0.015; f.x += Math.sin(f.phase) * 0.6 + f.vx;
@@ -659,7 +847,7 @@ function boucleNeige() {
   neige.raf = requestAnimationFrame(boucleNeige);
 }
 function demarrerNeige() {
-  if (neige.raf || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (neige.raf || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const n = window.innerWidth < 700 ? 35 : 80;
   neige.flocons = Array.from({ length: n }, () => ({
     x: Math.random() * window.innerWidth, y: Math.random() * window.innerHeight,
@@ -671,7 +859,7 @@ function demarrerNeige() {
 function arreterNeige() {
   cancelAnimationFrame(neige.raf);
   neige.raf = 0;
-  if (neige.ctx) neige.ctx.clearRect(0, 0, neige.cv.width, neige.cv.height);
+  effacerCanvas(neige);
 }
 function appliquerNoel() {
   document.documentElement.classList.toggle("noel", !!etat.noel);
@@ -682,7 +870,11 @@ function appliquerNoel() {
   }
   majFond();
   const h1 = $(".barre h1");
-  if (h1) h1.textContent = etat.noel ? tr("🎄 Atlas Earth – Spécial Noël 🎅") : tr("🌍 Calculateur Atlas Earth");
+  if (h1) {
+    const titre = etat.noel ? tr("🎄 Atlas Earth – Spécial Noël 🎅") : tr("🌍 Calculateur Atlas Earth"), i = titre.indexOf(" ");
+    h1.innerHTML = "<span>" + titre.slice(0, i) + "</span><span class='h1-texte'>" + titre.slice(i) + "</span>";   // sur mobile : seul l'emoji reste visible
+    h1.setAttribute("aria-label", titre);
+  }
   const ic = document.querySelector("link[rel=icon]");
   if (ic) ic.href = "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>" + (etat.noel ? "🎄" : "🌍") + "</text></svg>";
   construireNav();
@@ -693,6 +885,7 @@ function appliquerNoel() {
 function exporter() {
   const d = new Date(), j = String(d.getDate()).padStart(2, "0"), m = String(d.getMonth() + 1).padStart(2, "0");
   const nom = "sauvegarde-atlas-earth-du-" + j + "-" + m + "-" + d.getFullYear() + ".json";
+  synchroniser();
   etat.nbSauvegardes = (etat.nbSauvegardes || 0) + 1;
   sauver();
   const copie = Object.assign({}, etat);
@@ -708,15 +901,17 @@ function exporter() {
 }
 function importer(texte) {
   try {
-    const obj = JSON.parse(texte), d = obj.donnees || obj;
-    if (!d || typeof d !== "object" || !d.n) throw new Error("format");
+    const obj = JSON.parse(texte);
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw new Error("format");
+    const d = obj.donnees && typeof obj.donnees === "object" && !Array.isArray(obj.donnees) ? obj.donnees : obj;
+    if (!d.n || typeof d.n !== "object") throw new Error("format");
     if (!confirm(tr("Remplacer tes données actuelles par celles de la sauvegarde ?"))) return;
-    const n = Object.assign({ commune: 0, rare: 0, epique: 0, legendaire: 0 }, d.n);
-    Object.assign(etat, d);
-    etat.lang = LANG;
-    etat.n = n;
-    etat.historique = Array.isArray(d.historique) ? d.historique : [];
+    const rapport = { rejets: 0 }, propre = nettoyerEtat(d, rapport);   // seules les valeurs valides sont gardées
+    delete propre.lang; delete propre.menu;                              // la langue et le menu restent ceux de cet appareil
+    Object.assign(etat, propre);
+    if (!propre.historique) etat.historique = [];
     sauver();
+    if (rapport.rejets) alert(tr("Import terminé : {0} valeur(s) invalide(s) ignorée(s).").replace("{0}", () => String(rapport.rejets)));
     location.reload();
   } catch (e) {
     alert(tr("Ce fichier n’est pas une sauvegarde valide du calculateur."));
@@ -736,22 +931,48 @@ const page = document.body.dataset.page;
 traduirePage();
 construireNav();
 
-// Menu de gauche : ouvert par défaut sur grand écran, le choix est mémorisé
-const menuOuvert = (etat.menu === null || etat.menu === undefined) ? window.innerWidth > 700 : etat.menu;
-document.body.classList.toggle("menu-ouvert", menuOuvert);
-$("#btn-menu").addEventListener("click", () => {
-  etat.menu = document.body.classList.toggle("menu-ouvert");
-  sauver();
+// Menu de gauche : sur ordinateur il est ouvert par défaut et le choix est mémorisé ;
+// sur mobile (≤ 700 px) il est toujours fermé au chargement, sans lire ni écrire etat.menu.
+const petitEcran = window.matchMedia("(max-width: 700px)");
+document.body.insertAdjacentHTML("beforeend", "<div id='fond-menu'></div>");
+function ouvrirMenu(ouvert) {
+  document.body.classList.toggle("menu-ouvert", ouvert);
+  $("#btn-menu").setAttribute("aria-expanded", ouvert ? "true" : "false");
+}
+function menuParDefaut() { return petitEcran.matches ? false : (etat.menu === null || etat.menu === undefined ? true : !!etat.menu); }
+function basculerOutils(ouvrir) {
+  const o = $("#outils"), v = ouvrir === undefined ? !o.classList.contains("ouvert") : ouvrir;
+  o.classList.toggle("ouvert", v);
+  $("#btn-outils").setAttribute("aria-expanded", v ? "true" : "false");
+}
+$("#btn-menu").setAttribute("aria-controls", "menu");
+ouvrirMenu(menuParDefaut());
+$("#btn-menu").addEventListener("click", e => {
+  e.stopPropagation();
+  const ouvert = !document.body.classList.contains("menu-ouvert");
+  ouvrirMenu(ouvert);
+  if (!petitEcran.matches) { etat.menu = ouvert; sauver(); }
 });
+$("#nav").addEventListener("click", e => { if (petitEcran.matches && e.target.closest("a")) ouvrirMenu(false); });
+$("#fond-menu").addEventListener("click", () => ouvrirMenu(false));
+document.addEventListener("click", e => {          // clic à côté : ferme le menu (mobile) et le panneau des boutons
+  if (petitEcran.matches && document.body.classList.contains("menu-ouvert") && !e.target.closest("#menu, #btn-menu")) ouvrirMenu(false);
+  if (!e.target.closest("#outils")) basculerOutils(false);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if (petitEcran.matches) ouvrirMenu(false); basculerOutils(false); } });
+petitEcran.addEventListener("change", () => ouvrirMenu(menuParDefaut()));
 
-// Boutons en haut à droite
-$("#outils").innerHTML = boutonLangue() +
+// Boutons en haut à droite (sur mobile : regroupés derrière ⚙️)
+$("#outils").innerHTML =
+  "<button id='btn-outils' aria-expanded='false' aria-controls='outils-panneau' aria-label='" + tr("Réglages et options") + "' title='" + tr("Réglages et options") + "'>⚙️</button>" +
+  "<div id='outils-panneau'>" + boutonLangue() +
   tr("<button id='btn-noel'>🎄 <span class='txt'>Noël</span></button>") +
   tr("<button id='btn-argent'>💸 <span class='txt'>Fond</span></button>") +
   tr("<button id='btn-curseur'>🌍 <span class='txt'>Curseur</span></button>") +
   tr("<button id='btn-sauver' title='Télécharger une sauvegarde'>💾 <span class='txt'>Sauvegarder</span></button>") +
   tr("<button id='btn-importer' title='Importer une sauvegarde'>📂 <span class='txt'>Importer</span></button>") +
-  "<input type='file' id='fichier' accept='.json,application/json' hidden>";
+  "<input type='file' id='fichier' accept='.json,application/json' hidden></div>";
+$("#btn-outils").addEventListener("click", () => basculerOutils());
 $("#btn-curseur").addEventListener("click", () => { etat.curseur = !etat.curseur; sauver(); appliquerCurseur(); });
 appliquerCurseur();
 window.addEventListener("pagehide", () => enregistrerPoint());
@@ -768,11 +989,28 @@ $("#fichier").addEventListener("change", e => {
 
 $("main").insertAdjacentHTML("beforeend", "<footer class='pied' id='pied'></footer>");
 // Suivi pour les succès
+synchroniser();
 const aujourdhui = jourLocal();
 if (!etat.jours.includes(aujourdhui)) etat.jours = etat.jours.concat(aujourdhui).slice(-60);
 if (!etat.pagesVues.includes(page)) etat.pagesVues.push(page);
 if (new Date().getHours() < 5) etat.nuit = true;
 sauver();
+
+// Plusieurs onglets : on suit les modifications faites ailleurs, sans jamais écraser les données des autres
+let donneesPerimees = false;
+window.addEventListener("storage", e => {
+  if (e.key !== CLE_STOCKAGE && e.key !== null) return;
+  synchroniser();
+  const edition = document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (document.hidden) donneesPerimees = true;           // onglet en arrière-plan : rechargé quand on y revient
+  else if (!edition) location.reload();                  // onglet visible : rechargé pour afficher les nouvelles données
+});
+// Animations en pause quand l'onglet est caché
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { arreterArgent(); arreterNeige(); }
+  else if (donneesPerimees) location.reload();
+  else majFond();
+});
 
 initNeige();
 initArgent();

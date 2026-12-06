@@ -25,7 +25,9 @@
 </div>
 <div class="carte">
   <h2>🚀 Boost</h2>
-  <label><input type="checkbox" id="auto"> Multiplicateur automatique selon mon nombre de parcelles (tableau Boost vidéo, France)</label>
+  <label for="paysBoost">Pays du boost</label>
+  <select id="paysBoost"><option value="fr">France</option><option value="us">États-Unis</option></select>
+  <label><input type="checkbox" id="auto"> Multiplicateur automatique selon mon nombre de parcelles (tableau Boost vidéo)</label>
   <label for="mult">Ou multiplicateur à saisir à la main (visible dans l’app)</label>
   <input type="number" id="mult" min="0" step="any">
   <label for="heures">Heures de boost par jour : <b id="hv"></b> (max 24)</label>

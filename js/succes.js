@@ -89,6 +89,7 @@ function planifierVerif() {
 }
 function verifierSucces() {
   if (enVerif) return;
+  if (typeof synchroniser === "function") synchroniser();   // données les plus récentes (autres onglets)
   enVerif = true;
   try {
     if (!etat.succes) etat.succes = {};
