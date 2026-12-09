@@ -70,7 +70,7 @@ function serieJours() {
 // Tout ce dont les tests ont besoin, calculé une seule fois par vérification
 function contexteSucces() {
   const b = bilan(), t = +etat.eur || 1.11, h = etat.historique || [];
-  const cibleJ = (+etat.butMontant || 0) * (etat.butDevise === "eur" ? t : 1) / ({ jour: 1, semaine: 7, mois: 30, an: 365 }[etat.butPeriode] || 1);
+  const cibleJ = cibleParJour();
   return {
     b, n: b.n, t, badges: +etat.badges || 0, mois: b.jour * 30, cibleJ,
     ben: (+etat.retire || 0) - (+etat.investi || 0),

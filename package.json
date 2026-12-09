@@ -1,0 +1,8 @@
+{
+  "name": "atlas-earth-calculateur",
+  "private": true,
+  "description": "Calculateur Atlas Earth (site statique, sans dépendance)",
+  "scripts": {
+    "test": "node tests/run.js"
+  }
+}

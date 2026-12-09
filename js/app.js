@@ -5,7 +5,8 @@ const MAX_POINTS = 500;
 const DEFAUTS = { n: { commune: 0, rare: 0, epique: 0, legendaire: 0 }, badges: 0, mult: 1, heures: 3, auto: true, prix: 100, gratuites: 0, badgesGratuits: 0, ameliorees: 0, eur: 1.11, menu: null, lang: LANG,
   investi: 0, retire: 0, curseur: false, noel: false, argent: false, paysBoost: LANG === "en" ? "us" : "fr", butMontant: 1, butDevise: "usd", butPeriode: "jour",
   loyerActuel: 0, loyerDate: null, loyerRythme: null, objectif: 5, succes: {}, pagesVues: [], jours: [], nbSauvegardes: 0, clics: 0, butChanges: 0, nuit: false,
-  historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50 };
+  historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50,
+  schema: 0 };   // schema : version du format des données (0 = jamais migré) ; migrer() le fait monter jusqu’à SCHEMA_ACTUEL
 const cloner = o => JSON.parse(JSON.stringify(o));
 
 // Validation : on ne garde que les clés connues, avec des valeurs du bon type et dans des bornes raisonnables.
@@ -59,6 +60,7 @@ const VALIDATEURS = {
     }
     return r.slice(-MAX_POINTS);
   },
+  schema: v => nombreBorne(v, 0, 1000, true),
   srbActif: booleen, srbEvents: v => nombreBorne(v, 0, 100), srbDuree: v => nombreBorne(v, 0, 720), srbHeures: v => nombreBorne(v, 0, 24), srbMult: v => nombreBorne(v, 0, 1000)
 };
 function nettoyerEtat(brut, rapport) {
@@ -76,9 +78,40 @@ function lireStockage(rapport) {
   try { const t = localStorage.getItem(CLE_STOCKAGE); return t ? nettoyerEtat(JSON.parse(t), rapport) : {}; } catch (e) { return {}; }
 }
 
+// ===== Versions du format des données =====
+// SCHEMA_ACTUEL = numéro du format écrit par ce site. Pour changer le format d’une clé, ou en ajouter une qui demande
+// un calcul : monte SCHEMA_ACTUEL de 1 et ajoute l’entrée MIGRATIONS[N] (elle convertit un état du schéma N-1 vers N).
+// Chaque migration doit pouvoir être rejouée sans dégât (un ancien onglet peut réécrire des données sans schéma).
+const SCHEMA_ACTUEL = 1;
+const MIGRATIONS = {
+  // 1 : sauvegardes d’avant le schéma (v5.1 et v5.2). Les clés manquantes sont déjà ajoutées par migrer() ;
+  //     ici, on fige le rythme de revenu d’un loyer saisi sans rythme mémorisé (page Mon compte).
+  1: e => {
+    if (e.loyerDate && (e.loyerRythme === null || e.loyerRythme === undefined)) e.loyerRythme = bilan(e).jour / 86400;
+  }
+};
+// Amène l’état e au schéma actuel : ajoute les clés manquantes (valeurs par défaut), puis rejoue les migrations dans l’ordre.
+function migrer(e) {
+  for (const k of Object.keys(DEFAUTS))
+    if (!Object.prototype.hasOwnProperty.call(e, k)) e[k] = cloner(DEFAUTS[k]);
+  let v = Number.isInteger(e.schema) && e.schema > 0 ? e.schema : 0;
+  if (v > SCHEMA_ACTUEL) return e;       // sauvegarde d’une version plus récente du site : on n’y touche pas
+  while (v < SCHEMA_ACTUEL) { v++; if (MIGRATIONS[v]) MIGRATIONS[v](e); }
+  e.schema = v;
+  return e;
+}
+// Construit l’état à partir d’une sauvegarde importée : valeurs valides seulement, défauts pour le reste, puis migration.
+// La langue et le menu restent ceux de cet appareil (courant).
+function etatDepuisSauvegarde(donnees, courant, rapport) {
+  const neuf = Object.assign(cloner(DEFAUTS), nettoyerEtat(donnees, rapport));
+  neuf.lang = courant.lang; neuf.menu = courant.menu;
+  return migrer(neuf);
+}
+
 let etat = cloner(DEFAUTS);
 Object.assign(etat, lireStockage());
 let instantane = cloner(etat);   // dernier état connu du stockage : sert à repérer ce que CET onglet a modifié
+migrer(etat);                    // passe l’état au schéma actuel ; la différence avec « instantane » est écrite au prochain sauver()
 
 // Plusieurs onglets : on ne réécrit que les clés modifiées par cet onglet, sur la version la plus récente du stockage
 const memeValeur = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -125,6 +158,8 @@ function synchroniser() {
   } catch (e) {}
 }
 
+// ===== FIN DE L’ÉTAT (tests/run.js charge app.js jusqu’à cette ligne ; ne rien mettre d’avant qui touche au DOM) =====
+
 // ===== Petites fonctions utiles =====
 const $ = s => document.querySelector(s);
 
@@ -132,8 +167,7 @@ const $ = s => document.querySelector(s);
 const num = v => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
 const valeurChamp = v => (+v === 0 ? "" : String(v));               // champ vide (placeholder « 0 ») quand la valeur est 0
 function initChamp(el) { el.placeholder = "0"; el.addEventListener("focus", () => el.select()); }
-// Pays du boost : réglage indépendant de la langue
-const paliersActifs = () => etat.paysBoost === "us" ? PALIERS_BOOST_US : PALIERS_BOOST_FR;
+// Pays du boost : réglage indépendant de la langue (paliersActifs() est dans calcul.js)
 const nomPays = () => tr(etat.paysBoost === "us" ? "États-Unis" : "France");
 function lierPays(apres) {
   const el = $("#paysBoost");
@@ -151,42 +185,7 @@ const usd = v => devise(v, "$");
 const dollarTxt = x => LANG === "en" ? "$" + x : x + " $";   // pour les nombres déjà formatés
 const eur = v => devise(v, "€");
 
-function nbParcelles() { return Object.values(etat.n).reduce((a, b) => a + (+b || 0), 0); }
-
-function bonusBadges(b) {
-  let r = 0;
-  for (const [seuil, bonus] of PALIERS_BADGES) if (b >= seuil) r = bonus;
-  return r;
-}
-
-// Multiplicateur de boost : tableau "Boost vidéo" du pays choisi, ou valeur saisie à la main
-function multiplicateur() {
-  if (etat.auto) {
-    const n = nbParcelles();
-    for (const p of paliersActifs())
-      if (n >= p[0] && (p[1] === null || n <= p[1])) return p[2];
-  }
-  return +etat.mult || 1;
-}
-
-// Loyer de base par seconde (avec bonus des badges), sans boost
-function loyerBase() {
-  let somme = 0;
-  for (const k in TAUX) somme += (+etat.n[k] || 0) * TAUX[k];
-  return somme * (1 + bonusBadges(+etat.badges || 0));
-}
-
-// Revenu sur 24 h avec h heures de boost
-function parJour(base, m, h) { return base * (86400 - 3600 * h) + base * m * 3600 * h; }
-
-// Super Rent Boost : jours d’event par mois, et revenu moyen d’une journée avec les events
-function srbJoursBrut() { return Math.min(30, (+etat.srbEvents || 0) * (+etat.srbDuree || 0) / 24); }
-function jourMoyen(base, m, h) {
-  const dj = etat.srbActif ? srbJoursBrut() : 0;
-  if (!dj) return parJour(base, m, h);
-  const srb = parJour(base, +etat.srbMult || 50, Math.min(24, +etat.srbHeures || 0));
-  return ((30 - dj) * parJour(base, m, h) + dj * srb) / 30;
-}
+// Les formules (nbParcelles, bonusBadges, multiplicateur, loyerBase, parJour, jourMoyen…) sont dans js/calcul.js
 
 // Construit un tableau HTML. "choisi" = numéro de la ligne à surligner
 function tableau(entetes, lignes, choisi) {
@@ -346,21 +345,6 @@ function duree(sec) {
   if (sec < 86400) return n1(sec / 3600) + " h";
   if (sec < 31536000) return n1(sec / 86400) + tr(" jours");
   return n1(sec / 31536000) + tr(" ans");
-}
-function bilan() {
-  const n = nbParcelles(), base = loyerBase(), m = multiplicateur(), h = num(etat.heures);
-  const jour = jourMoyen(base, m, h);
-  let brut = 0;
-  for (const k in TAUX) brut += (+etat.n[k] || 0) * TAUX[k];
-  const nbParc = Math.max(0, n - (+etat.gratuites || 0));
-  const nbBadg = Math.max(0, (+etat.badges || 0) - (+etat.badgesGratuits || 0));
-  const abParcelles = nbParc * (+etat.prix || 0);
-  const abBadges = nbBadg * COUT_BADGE;
-  const abUp = (+etat.ameliorees || 0) * COUT_LEGENDAIRE;
-  const ab = abParcelles + abBadges + abUp;
-  const gainBoost = (jour - base * 86400) * 365;
-  const gainBadges = (base - brut) * 86400 * 365;
-  return { n, base, m, h, jour, brut, nbParc, nbBadg, abParcelles, abBadges, abUp, ab, gainBoost, gainBadges };
 }
 const tuile = (titre, valeur, gros, extra) => "<div class='tuile'><div class='gris'>" + titre + "</div><div class='" + (gros ? "enorme" : "gros") + (extra ? " " + extra : "") + "'>" + valeur + "</div></div>";
 
@@ -619,43 +603,11 @@ document.addEventListener("click", e => {
 });
 
 // ===== Page : Objectif de revenu =====
-// Paliers de boost utilisés (tableau France, ou multiplicateur manuel)
-function paliersBoost() {
-  if (etat.auto) return paliersActifs().map(p => ({ lo: p[0], hi: p[1], m: p[2] }));
-  return [{ lo: 1, hi: null, m: +etat.mult || 1 }];
-}
-// Revenu moyen par parcelle (et par seconde) de ton mélange actuel ; communes si le compte est vide
-function rendementMoyen() {
-  const tot = nbParcelles();
-  if (!tot) return TAUX.commune;
-  let somme = 0;
-  for (const k in TAUX) somme += (+etat.n[k] || 0) * TAUX[k];
-  return somme / tot;
-}
-// Combien de parcelles pour gagner "cible" $ par jour ? (en tenant compte du changement de multiplicateur à chaque palier)
-function besoinParcelles(cible, rBar, bonus, h) {
-  const T = paliersBoost(), S = [], plein = [];
-  T.forEach((t, i) => {
-    const c = jourMoyen(rBar * (1 + bonus), t.m, h);   // revenu par jour d’une parcelle dans ce palier
-    const need = c > 0 ? Math.ceil(cible / c) : Infinity;
-    const s = Math.max(t.lo, need);
-    S[i] = (isFinite(s) && (t.hi === null || s <= t.hi)) ? s : null;
-    plein[i] = need <= t.lo;
-  });
-  const i0 = S.findIndex(x => x !== null);
-  if (i0 < 0) return { min: null, sur: null, mMin: 1 };
-  let sur = null;
-  for (let i = T.length - 1; i >= 0; i--) {
-    if (S[i] === null) break;
-    sur = S[i];
-    if (!plein[i]) break;
-  }
-  return { min: S[i0], sur, mMin: T[i0].m };
-}
+// Les calculs de l’objectif (paliersBoost, rendementMoyen, besoinParcelles) sont dans js/calcul.js
 function initObjectif() {
   const afficher = () => {
     const t = +etat.eur || 1.11;
-    const cible = (+etat.butMontant || 0) * (etat.butDevise === "eur" ? t : 1) / ({ jour: 1, semaine: 7, mois: 30, an: 365 }[etat.butPeriode] || 1);
+    const cible = cibleParJour();
     $("#but-equiv").innerHTML = cible
       ? "= " + usd(cible) + tr(" par jour · ") + usd(cible * 7) + tr(" par semaine · ") + usd(cible * 30) + tr(" par mois · ") + usd(cible * 365) + tr(" par an (environ ") + eur(cible * 30 / t) + tr(" par mois)") : "";
     if (!cible) { $("#but-resultat").innerHTML = tr("<div class='info'>Indique un montant à gagner pour voir ce qu’il te faut.</div>"); return; }
@@ -906,10 +858,8 @@ function importer(texte) {
     const d = obj.donnees && typeof obj.donnees === "object" && !Array.isArray(obj.donnees) ? obj.donnees : obj;
     if (!d.n || typeof d.n !== "object") throw new Error("format");
     if (!confirm(tr("Remplacer tes données actuelles par celles de la sauvegarde ?"))) return;
-    const rapport = { rejets: 0 }, propre = nettoyerEtat(d, rapport);   // seules les valeurs valides sont gardées
-    delete propre.lang; delete propre.menu;                              // la langue et le menu restent ceux de cet appareil
-    Object.assign(etat, propre);
-    if (!propre.historique) etat.historique = [];
+    const rapport = { rejets: 0 };
+    Object.assign(etat, etatDepuisSauvegarde(d, etat, rapport));   // valeurs valides seulement, défauts pour le reste, migration au schéma actuel
     sauver();
     if (rapport.rejets) alert(tr("Import terminé : {0} valeur(s) invalide(s) ignorée(s).").replace("{0}", () => String(rapport.rejets)));
     location.reload();

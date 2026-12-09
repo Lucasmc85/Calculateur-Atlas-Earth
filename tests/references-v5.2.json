@@ -1,0 +1,277 @@
+{
+ "vide": {
+  "etat": {
+   "n": {
+    "commune": 0,
+    "rare": 0,
+    "epique": 0,
+    "legendaire": 0
+   },
+   "badges": 0,
+   "mult": 1,
+   "heures": 3,
+   "auto": true,
+   "paysBoost": "fr"
+  },
+  "multiplicateur": 1,
+  "loyerBase": 0,
+  "bilan": {
+   "n": 0,
+   "base": 0,
+   "m": 1,
+   "h": 3,
+   "jour": 0,
+   "brut": 0,
+   "nbParc": 0,
+   "nbBadg": 0,
+   "abParcelles": 0,
+   "abBadges": 0,
+   "abUp": 0,
+   "ab": 0,
+   "gainBoost": 0,
+   "gainBadges": 0
+  },
+  "rendementMoyen": 1.1e-9,
+  "besoin": [
+   {
+    "cible": 1,
+    "h": 3,
+    "bonus": 0,
+    "r": {
+     "min": 9353,
+     "sur": 9353,
+     "mMin": 2
+    }
+   },
+   {
+    "cible": 10,
+    "h": 3,
+    "bonus": 0,
+    "r": {
+     "min": 93528,
+     "sur": 93528,
+     "mMin": 2
+    }
+   },
+   {
+    "cible": 50,
+    "h": 3,
+    "bonus": 0,
+    "r": {
+     "min": 467640,
+     "sur": 467640,
+     "mMin": 2
+    }
+   }
+  ]
+ },
+ "debutant-fr": {
+  "etat": {
+   "n": {
+    "commune": 40,
+    "rare": 20,
+    "epique": 5,
+    "legendaire": 1
+   },
+   "badges": 12,
+   "mult": 1,
+   "heures": 6,
+   "auto": true,
+   "paysBoost": "fr",
+   "gratuites": 5,
+   "badgesGratuits": 2,
+   "prix": 100,
+   "ameliorees": 1
+  },
+  "multiplicateur": 20,
+  "loyerBase": 1.0054000000000001e-7,
+  "bilan": {
+   "n": 66,
+   "base": 1.0054000000000001e-7,
+   "m": 20,
+   "h": 6,
+   "jour": 0.049948272,
+   "brut": 9.14e-8,
+   "nbParc": 61,
+   "nbBadg": 10,
+   "abParcelles": 6100,
+   "abBadges": 2000,
+   "abUp": 2500,
+   "ab": 10600,
+   "gainBoost": 15.06048984,
+   "gainBadges": 0.28823904000000045
+  },
+  "rendementMoyen": 1.384848484848485e-9,
+  "besoin": [
+   {
+    "cible": 1,
+    "h": 6,
+    "bonus": 0.1,
+    "r": {
+     "min": 6079,
+     "sur": 6079,
+     "mMin": 2
+    }
+   },
+   {
+    "cible": 10,
+    "h": 6,
+    "bonus": 0.1,
+    "r": {
+     "min": 60783,
+     "sur": 60783,
+     "mMin": 2
+    }
+   },
+   {
+    "cible": 50,
+    "h": 6,
+    "bonus": 0.1,
+    "r": {
+     "min": 303915,
+     "sur": 303915,
+     "mMin": 2
+    }
+   }
+  ]
+ },
+ "confirme-us-srb": {
+  "etat": {
+   "n": {
+    "commune": 300,
+    "rare": 150,
+    "epique": 30,
+    "legendaire": 20
+   },
+   "badges": 105,
+   "mult": 7,
+   "heures": 12,
+   "auto": true,
+   "paysBoost": "us",
+   "srbActif": true,
+   "srbEvents": 2,
+   "srbDuree": 32,
+   "srbHeures": 6,
+   "srbMult": 50,
+   "prix": 100
+  },
+  "multiplicateur": 8,
+  "loyerBase": 9.05e-7,
+  "bilan": {
+   "n": 500,
+   "base": 9.05e-7,
+   "m": 8,
+   "h": 12,
+   "jour": 0.41268,
+   "brut": 7.24e-7,
+   "nbParc": 500,
+   "nbBadg": 105,
+   "abParcelles": 50000,
+   "abBadges": 21000,
+   "abUp": 0,
+   "ab": 71000,
+   "gainBoost": 122.08812,
+   "gainBadges": 5.7080160000000015
+  },
+  "rendementMoyen": 1.448e-9,
+  "besoin": [
+   {
+    "cible": 1,
+    "h": 12,
+    "bonus": 0.25,
+    "r": {
+     "min": 2514,
+     "sur": 2514,
+     "mMin": 2
+    }
+   },
+   {
+    "cible": 10,
+    "h": 12,
+    "bonus": 0.25,
+    "r": {
+     "min": 25132,
+     "sur": 25132,
+     "mMin": 2
+    }
+   },
+   {
+    "cible": 50,
+    "h": 12,
+    "bonus": 0.25,
+    "r": {
+     "min": 125657,
+     "sur": 125657,
+     "mMin": 2
+    }
+   }
+  ]
+ },
+ "multiplicateur-manuel": {
+  "etat": {
+   "n": {
+    "commune": 70,
+    "rare": 10,
+    "epique": 0,
+    "legendaire": 0
+   },
+   "badges": 31,
+   "mult": 7,
+   "heures": 4,
+   "auto": false,
+   "paysBoost": "fr",
+   "prix": 100
+  },
+  "multiplicateur": 7,
+  "loyerBase": 1.0694999999999997e-7,
+  "bilan": {
+   "n": 80,
+   "base": 1.0694999999999997e-7,
+   "m": 7,
+   "h": 4,
+   "jour": 0.018480959999999998,
+   "brut": 9.299999999999999e-8,
+   "nbParc": 80,
+   "nbBadg": 31,
+   "abParcelles": 8000,
+   "abBadges": 6200,
+   "abUp": 0,
+   "ab": 14200,
+   "gainBoost": 3.3727752000000004,
+   "gainBadges": 0.4399271999999997
+  },
+  "rendementMoyen": 1.1624999999999999e-9,
+  "besoin": [
+   {
+    "cible": 1,
+    "h": 4,
+    "bonus": 0.15,
+    "r": {
+     "min": 4329,
+     "sur": 4329,
+     "mMin": 7
+    }
+   },
+   {
+    "cible": 10,
+    "h": 4,
+    "bonus": 0.15,
+    "r": {
+     "min": 43288,
+     "sur": 43288,
+     "mMin": 7
+    }
+   },
+   {
+    "cible": 50,
+    "h": 4,
+    "bonus": 0.15,
+    "r": {
+     "min": 216439,
+     "sur": 216439,
+     "mMin": 7
+    }
+   }
+  ]
+ }
+}
