@@ -35,8 +35,8 @@ const SUCCES = [
   { id: "croissance-10", cat: "argent", emoji: "📊", titre: tr("Croissance 🥉"), desc: tr("+10 % de revenu depuis ton premier point."), test: c => c.croissance >= 0.10, progress: c => [Math.max(0, c.croissance) * 100, 10] },
   { id: "croissance-50", cat: "argent", emoji: "📊", titre: tr("Croissance 🥈"), desc: tr("+50 % de revenu depuis ton premier point."), test: c => c.croissance >= 0.50, progress: c => [Math.max(0, c.croissance) * 100, 50] },
   { id: "croissance-x2", cat: "argent", emoji: "📊", titre: tr("Croissance 🥇"), desc: tr("Doubler ton revenu depuis ton premier point."), test: c => c.croissance >= 1, progress: c => [Math.max(0, c.croissance) * 100, 100] },
-  { id: "premier-retrait", cat: "argent", emoji: "📤", titre: tr("Premier retrait"), desc: tr("Renseigner de l’argent retiré."), test: c => (+etat.retire || 0) > 0 },
-  { id: "dans-le-vert", cat: "argent", emoji: "🏆", titre: tr("Dans le vert"), desc: tr("Avoir un bénéfice positif (retiré supérieur à investi)."), test: c => (+etat.retire || 0) > 0 && c.ben > 0 },
+  { id: "premier-retrait", cat: "argent", emoji: "📤", titre: tr("Premier retrait"), desc: tr("Renseigner de l’argent retiré."), test: c => c.retire > 0 },
+  { id: "dans-le-vert", cat: "argent", emoji: "🏆", titre: tr("Dans le vert"), desc: tr("Avoir un bénéfice positif (retiré supérieur à investi)."), test: c => c.retire > 0 && c.ben > 0 },
   { id: "rentable", cat: "argent", emoji: "🧮", titre: tr("Rentable"), desc: tr("Avoir plus de 20 € de bénéfice."), test: c => c.ben >= 20, progress: c => [Math.max(0, c.ben), 20] },
   // Fonctions du site
   { id: "srb", cat: "site", emoji: "⚡", titre: tr("Chasseur de Super Rent Boost"), desc: tr("Activer les Super Rent Boost dans tes revenus."), test: c => !!etat.srbActif },
@@ -69,11 +69,13 @@ function serieJours() {
 }
 // Tout ce dont les tests ont besoin, calculé une seule fois par vérification
 function contexteSucces() {
-  const b = bilan(), t = +etat.eur || 1.11, h = etat.historique || [];
+  // En français : montants en euros (etat.eur = taux, investi, retire). En anglais : dollars directement (t = 1, investiUsd, retireUsd).
+  const b = bilan(), t = EUROS_ACTIFS ? (+etat.eur || 1.11) : 1, h = etat.historique || [];
+  const investi = +etat[EUROS_ACTIFS ? "investi" : "investiUsd"] || 0, retire = +etat[EUROS_ACTIFS ? "retire" : "retireUsd"] || 0;
   const cibleJ = cibleParJour();
   return {
     b, n: b.n, t, badges: +etat.badges || 0, mois: b.jour * 30, cibleJ,
-    ben: (+etat.retire || 0) - (+etat.investi || 0),
+    ben: retire - investi, retire,
     croissance: h.length > 1 && h[0].m > 0 ? h[h.length - 1].m / h[0].m - 1 : 0,
     nHist: h.length, serie: serieJours(),
     pagesVues: LIENS.filter(l => (etat.pagesVues || []).includes(l[0])).length

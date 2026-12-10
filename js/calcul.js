@@ -2,12 +2,75 @@
 // Chaque fonction reçoit l'état « e » (par défaut : l'état global etat de app.js) et, quand il compte,
 // le tableau de boost « paliers » (par défaut : celui du pays choisi). Les étapes suivantes (simulateur,
 // projection…) peuvent donc les appeler avec un autre état, sans toucher à celui de l'écran.
-// Elles utilisent les données de data.js (TAUX, PALIERS_BADGES, PALIERS_BOOST_FR/US, COUT_BADGE, COUT_LEGENDAIRE).
+// Elles utilisent les données de data.js (TAUX, PALIERS_BADGES, TABLES_BOOST, BOOST_PAYS, COUT_BADGE, COUT_LEGENDAIRE).
 
 const nombreSur = v => { const x = Number(v); return Number.isFinite(x) ? x : 0; };   // nombre fini, ou 0
 
-// Tableau de boost du pays choisi (France par défaut, États-Unis si paysBoost = "us")
-function paliersActifs(e = etat) { return e.paysBoost === "us" ? PALIERS_BOOST_US : PALIERS_BOOST_FR; }
+// ----- Pays du boost : le tableau dépend du pays choisi (paysBoost), jamais de la langue du site -----
+function paysParId(id) { return BOOST_PAYS.find(p => p.id === id) || null; }
+
+// Pays proposé au premier chargement, d'après la région de navigator.language (« es-ES » → Espagne).
+// Sans région connue : certaines langues désignent un pays (sv → Suède, ja → Japon…), sinon fr → France, en → États-Unis ;
+// pour les autres langues, on prend la langue du site (« fr » ou « en »). Un choix enregistré n'est jamais remplacé.
+const REGIONS_PAYS = { FR: "fr", DE: "de", NL: "nl", ES: "es", IT: "it", CA: "ca", AU: "au", GB: "gb", IE: "ie", NZ: "nz", ZA: "za", MX: "mx", JP: "jp", KR: "kr", BR: "br", SE: "se", FI: "fi", NO: "no", DK: "dk", US: "us" };
+const LANGUES_PAYS = { de: "de", nl: "nl", it: "it", es: "es", sv: "se", fi: "fi", nb: "no", nn: "no", no: "no", da: "dk", ja: "jp", ko: "kr" };
+function paysParDefaut(navLangue, langueSite) {
+  const morceaux = String(navLangue || "").replace("_", "-").split("-"), langue = (morceaux[0] || "").toLowerCase();
+  const region = (morceaux.slice(1).find(x => /^[A-Za-z]{2}$/.test(x)) || "").toUpperCase();
+  if (REGIONS_PAYS[region]) return REGIONS_PAYS[region];
+  if (LANGUES_PAYS[langue]) return LANGUES_PAYS[langue];
+  if (langue === "fr") return "fr";
+  if (langue === "en") return "us";
+  return langueSite === "fr" ? "fr" : "us";
+}
+
+// Messages avec marqueurs {0}, {1}… (les valeurs sont toujours des nombres)
+const msgBoost = (cle, ...v) => v.reduce((s, x, i) => s.replace("{" + i + "}", () => String(x)), tr(cle));
+
+// Valide un tableau de boost saisi à la main (lignes { de, a, m } ; a = null pour « sans limite »).
+// Règles : au moins une ligne, commence à 1, tranches contiguës, seule la dernière est sans limite,
+// multiplicateurs > 0 et strictement décroissants. Renvoie { ok, erreurs: [texte], tableau: [{ de, a, m }] }.
+function validerTableauBoost(lignes) {
+  const erreurs = [];
+  if (!Array.isArray(lignes) || !lignes.length) return { ok: false, erreurs: [tr("Ajoute au moins une ligne.")], tableau: [] };
+  if (lignes.length > MAX_LIGNES_BOOST) return { ok: false, erreurs: [msgBoost("Trop de lignes (maximum {0}).", MAX_LIGNES_BOOST)], tableau: [] };
+  const entier = x => typeof x === "number" && Number.isInteger(x) && x >= 1 && x <= 1e6;
+  const t = [];
+  lignes.forEach((l, i) => {
+    const k = i + 1, dernier = i === lignes.length - 1;
+    const de = l && l.de !== null && l.de !== "" ? Number(l.de) : NaN, a = l && l.a === null ? null : (l && l.a !== "" && l.a !== undefined ? Number(l.a) : NaN), m = l && l.m !== null && l.m !== "" ? Number(l.m) : NaN;
+    let ok = true;
+    if (!entier(de)) { erreurs.push(msgBoost("Ligne {0} : « de » doit être un nombre entier d’au moins 1.", k)); ok = false; }
+    if (a !== null && !entier(a)) { erreurs.push(msgBoost("Ligne {0} : « à » doit être un nombre entier d’au moins 1.", k)); ok = false; }
+    if (!(Number.isFinite(m) && m > 0 && m <= 1000)) { erreurs.push(msgBoost("Ligne {0} : le multiplicateur doit être un nombre supérieur à 0 (maximum 1 000).", k)); ok = false; }
+    if (ok && a !== null && a < de) { erreurs.push(msgBoost("Ligne {0} : « à » doit être supérieur ou égal à « de ».", k)); ok = false; }
+    if (a === null && !dernier) { erreurs.push(msgBoost("Ligne {0} : seule la dernière ligne peut être sans limite.", k)); ok = false; }
+    if (a !== null && dernier) { erreurs.push(msgBoost("La dernière ligne doit être sans limite (« + »).", k)); ok = false; }
+    t.push({ de, a, m: Math.round(m * 100) / 100, ok });
+  });
+  t.forEach((l, i) => {
+    if (!l.ok) return;
+    const k = i + 1;
+    if (i === 0 && l.de !== 1) erreurs.push(tr("Le premier palier doit commencer à 1."));
+    const p = t[i - 1];
+    if (p && p.ok) {
+      if (p.a !== null && l.de !== p.a + 1) erreurs.push(msgBoost("Ligne {0} : « de » doit être {1} (la ligne {2} finit à {3}).", k, p.a + 1, k - 1, p.a));
+      if (!(l.m < p.m)) erreurs.push(msgBoost("Ligne {0} : le multiplicateur doit être inférieur à celui de la ligne {1}.", k, k - 1));
+    }
+  });
+  return { ok: !erreurs.length, erreurs, tableau: erreurs.length ? [] : t.map(l => ({ de: l.de, a: l.a, m: l.m })) };
+}
+// « Mon tableau » (lignes { de, a, m }) → format des tableaux de data.js : [de, a, m, libellé de taille]
+const paliersDepuisLignes = lignes => (Array.isArray(lignes) ? lignes : []).map(l => palierBoost(l.de, l.a, l.m));
+// Format des tableaux de data.js → lignes { de, a, m } (pour copier un pays dans « Mon tableau »)
+const lignesDepuisPaliers = paliers => paliers.map(p => ({ de: p[0], a: p[1], m: p[2] }));
+
+// Tableau de boost du pays choisi : « Mon tableau » (paysBoost = "perso"), sinon le tableau du groupe du pays
+function paliersActifs(e = etat) {
+  if (e.paysBoost === ID_PERSO) return paliersDepuisLignes(e.boostPerso);
+  const pays = paysParId(e.paysBoost);
+  return TABLES_BOOST[pays ? pays.groupe : "eu"];
+}
 
 function nbParcelles(e = etat) { return Object.values(e.n).reduce((a, b) => a + (+b || 0), 0); }
 
@@ -65,9 +128,10 @@ function bilan(e = etat, paliers = paliersActifs(e)) {
 }
 
 // Objectif de revenu converti en dollars PAR JOUR (monnaie et période choisies sur la page Objectif)
-function cibleParJour(e = etat) {
+// Les euros n'existent qu'en français : si eurosActifs est faux, « eur » compte comme « usd » (la valeur enregistrée n'est pas modifiée)
+function cibleParJour(e = etat, eurosActifs = EUROS_ACTIFS) {
   const t = +e.eur || 1.11;
-  return (+e.butMontant || 0) * (e.butDevise === "eur" ? t : 1) / ({ jour: 1, semaine: 7, mois: 30, an: 365 }[e.butPeriode] || 1);
+  return (+e.butMontant || 0) * (e.butDevise === "eur" && eurosActifs ? t : 1) / ({ jour: 1, semaine: 7, mois: 30, an: 365 }[e.butPeriode] || 1);
 }
 
 // Paliers de boost utilisés pour l'objectif (tableau du pays, ou multiplicateur manuel)
@@ -106,5 +170,83 @@ function besoinParcelles(cible, rBar, bonus, h, e = etat, paliers = paliersActif
   return { min: S[i0], sur, mMin: T[i0].m };
 }
 
+// ===== Meilleur prochain achat et simulateur « Et si… » =====
+// Rien ici ne modifie l'état reçu : chaque achat ou simulation travaille sur une copie.
+const copieEtat = e => JSON.parse(JSON.stringify(e));
+const copieSimulation = copieEtat;   // le simulateur modifie une copie, jamais l'état réel
+
+// Revenu par jour du compte e (Super Rent Boost inclus s'il est coché) : jourMoyen() avec le tableau du pays de e
+function revenuJour(e = etat) { return jourMoyen(loyerBase(e), multiplicateur(e), nombreSur(e.heures), e); }
+
+// Copie de e après un achat : { type: "parcelle", rarete, quantite } | { type: "badge", quantite } | { type: "amelioration", rarete, quantite }
+function etatApresAchat(e, achat) {
+  const c = copieEtat(e), q = achat.quantite;
+  if (achat.type === "parcelle") c.n[achat.rarete] = (+c.n[achat.rarete] || 0) + q;
+  else if (achat.type === "badge") c.badges = (+c.badges || 0) + q;
+  else if (achat.type === "amelioration") { c.n[achat.rarete] = (+c.n[achat.rarete] || 0) - q; c.n.legendaire = (+c.n.legendaire || 0) + q; }
+  return c;
+}
+
+// Parcelles à acheter pour entrer dans le palier de boost suivant : { k, mAvant, mApres } ou { raison } (« manuel », « vide », « aucun »)
+function prochainPalier(e = etat) {
+  if (!e.auto) return { raison: "manuel" };
+  const n = nbParcelles(e);
+  if (n < 1) return { raison: "vide" };
+  const T = paliersBoost(e), i = T.findIndex(t => n >= t.lo && (t.hi === null || n <= t.hi));
+  if (i < 0 || i >= T.length - 1) return { raison: "aucun" };
+  return { k: Math.ceil(T[i + 1].lo - n), mAvant: T[i].m, mApres: T[i + 1].m };
+}
+
+// Compare 4 achats pour une somme de « budget » Atlas Bucks : parcelles (etat.prix), badges (COUT_BADGE),
+// amélioration Légendaire (COUT_LEGENDAIRE) et parcelles pour franchir le palier de boost suivant.
+// Chaque gain est recalculé avec revenuJour() avant / après l'achat (aucune approximation).
+// Les achats possibles sont classés par gain par 100 AB (le meilleur d'abord), puis les impossibles.
+// Renvoie { options, meilleur (ou null si aucun achat possible ne rapporte), avant, budget, prix, n }.
+function analyserAchats(e = etat, budget = 100, opt = {}) {
+  budget = Math.max(0, nombreSur(budget));
+  const rarete = TAUX[opt.rarete] !== undefined ? opt.rarete : "commune";
+  const rareteUp = ["commune", "rare", "epique"].includes(opt.rareteUp) ? opt.rareteUp : "commune";
+  const prix = nombreSur(e.prix) > 0 ? nombreSur(e.prix) : 0;
+  const avant = revenuJour(e), n0 = nbParcelles(e), b0 = +e.badges || 0, m0 = multiplicateur(e);
+  const quantite = (coutUnit, plafond = Infinity) => Math.max(1, Math.min(plafond, Math.floor(budget / coutUnit)));   // au moins 1 pour pouvoir chiffrer l'achat même si le budget ne suffit pas
+  const evaluer = (id, achat, coutUnit, extra) => {
+    const cout = achat.quantite * coutUnit, e2 = etatApresAchat(e, achat), apres = revenuJour(e2), gainJour = apres - avant, m1 = multiplicateur(e2);
+    return Object.assign({
+      id, achat, cout, coutUnit, possible: cout > 0 && cout <= budget, manque: Math.max(0, cout - budget),
+      avant, apres, gainJour, gainPar100: cout > 0 ? gainJour / cout * 100 : 0,
+      remboursementSec: gainJour > 0 ? cout * AB_USD_HAUT / gainJour * 86400 : Infinity,     // coût converti en dollars avec AB_USD_HAUT
+      mAvant: m0, mApres: m1, palier: m1 !== m0, baisse: apres < avant - 1e-15
+    }, extra);
+  };
+  const impossible = (id, raison, extra) => Object.assign({ id, achat: null, cout: 0, possible: false, raison, sansMetriques: true, gainJour: 0, gainPar100: 0, remboursementSec: Infinity, palier: false, baisse: false, manque: 0 }, extra);
+  const liste = [];
+  // a) parcelle
+  liste.push(prix <= 0 ? impossible("parcelle", "prix") : evaluer("parcelle", { type: "parcelle", rarete, quantite: quantite(prix) }, prix));
+  // b) badge (sansLoyer : sans parcelle, un badge ne rapporte rien)
+  liste.push(evaluer("badge", { type: "badge", quantite: quantite(COUT_BADGE) }, COUT_BADGE, { sansLoyer: n0 < 1 }));
+  // c) amélioration Légendaire d'une parcelle de la rareté choisie (gainSec = gain par seconde de la parcelle améliorée, hors boost)
+  const dispo = Math.floor(+e.n[rareteUp] || 0);
+  liste.push(dispo < 1 ? impossible("amelioration", "aucune", { rareteUp })
+    : evaluer("amelioration", { type: "amelioration", rarete: rareteUp, quantite: quantite(COUT_LEGENDAIRE, dispo) }, COUT_LEGENDAIRE, { rareteUp, gainSec: (TAUX.legendaire - TAUX[rareteUp]) * (1 + bonusBadges(b0)) }));
+  // d) parcelles pour franchir le palier de boost suivant
+  const pp = prochainPalier(e);
+  liste.push(pp.raison ? impossible("palier", pp.raison) : prix <= 0 ? impossible("palier", "prix")
+    : evaluer("palier", { type: "parcelle", rarete, quantite: pp.k }, prix, { k: pp.k }));
+  const possibles = liste.filter(o => o.possible).sort((a, b) => b.gainPar100 - a.gainPar100);
+  const autres = liste.filter(o => !o.possible).sort((a, b) => b.gainPar100 - a.gainPar100);
+  return { options: possibles.concat(autres), meilleur: possibles.length && possibles[0].gainJour > 0 ? possibles[0] : null, avant, budget, prix, n: n0 };
+}
+
+// Résumé d'un compte pour le simulateur
+function resumeEtat(e) {
+  const jour = revenuJour(e);
+  return { n: nbParcelles(e), badges: +e.badges || 0, heures: nombreSur(e.heures), m: multiplicateur(e), jour, mois: jour * 30, an: jour * 365 };
+}
+// Compare le compte réel et le compte simulé (côte à côte) ; ecartPct = null si le revenu réel est nul
+function comparerSimulation(reel, sim) {
+  const a = resumeEtat(reel), b = resumeEtat(sim);
+  return { actuel: a, simule: b, ecartJour: b.jour - a.jour, ecartPct: a.jour > 0 ? (b.jour / a.jour - 1) * 100 : null };
+}
+
 // Pour les tests Node : tests/run.js charge ce fichier et lit module.exports
-if (typeof module !== "undefined") module.exports = { nombreSur, paliersActifs, nbParcelles, bonusBadges, multiplicateur, loyerBase, parJour, srbJoursBrut, jourMoyen, bilan, cibleParJour, paliersBoost, rendementMoyen, besoinParcelles };
+if (typeof module !== "undefined") module.exports = { nombreSur, paysParId, paysParDefaut, validerTableauBoost, paliersDepuisLignes, lignesDepuisPaliers, paliersActifs, nbParcelles, bonusBadges, multiplicateur, loyerBase, parJour, srbJoursBrut, jourMoyen, bilan, cibleParJour, paliersBoost, rendementMoyen, besoinParcelles, copieEtat, copieSimulation, revenuJour, etatApresAchat, prochainPalier, analyserAchats, resumeEtat, comparerSimulation };

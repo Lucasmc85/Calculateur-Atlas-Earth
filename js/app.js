@@ -3,7 +3,7 @@ const CLE_STOCKAGE = "ae-calc";
 const MAX_POINTS = 500;
 // Valeurs par défaut : les effets visuels (fond animé, curseur) sont désactivés pour les nouveaux visiteurs
 const DEFAUTS = { n: { commune: 0, rare: 0, epique: 0, legendaire: 0 }, badges: 0, mult: 1, heures: 3, auto: true, prix: 100, gratuites: 0, badgesGratuits: 0, ameliorees: 0, eur: 1.11, menu: null, lang: LANG,
-  investi: 0, retire: 0, curseur: false, noel: false, argent: false, paysBoost: LANG === "en" ? "us" : "fr", butMontant: 1, butDevise: "usd", butPeriode: "jour",
+  investi: 0, retire: 0, investiUsd: 0, retireUsd: 0, curseur: false, noel: false, argent: false, paysBoost: paysParDefaut(navigator.language, LANG), boostPerso: [], butMontant: 1, butDevise: "usd", butPeriode: "jour",
   loyerActuel: 0, loyerDate: null, loyerRythme: null, objectif: 5, succes: {}, pagesVues: [], jours: [], nbSauvegardes: 0, clics: 0, butChanges: 0, nuit: false,
   historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50,
   schema: 0 };   // schema : version du format des données (0 = jamais migré) ; migrer() le fait monter jusqu’à SCHEMA_ACTUEL
@@ -37,7 +37,19 @@ const VALIDATEURS = {
   badges: v => nombreBorne(v, 0, 10000, true), mult: v => nombreBorne(v, 0, 1000), heures: v => nombreBorne(v, 0, 24), auto: booleen,
   prix: v => nombreBorne(v, 0, 1e6), gratuites: v => nombreBorne(v, 0, 1e7, true), badgesGratuits: v => nombreBorne(v, 0, 10000, true), ameliorees: v => nombreBorne(v, 0, 1e7, true),
   eur: v => nombreBorne(v, 0.01, 1000), menu: v => (v === null || typeof v === "boolean") ? v : undefined, lang: choix(["fr", "en"]),
-  investi: v => nombreBorne(v, 0, 1e9), retire: v => nombreBorne(v, 0, 1e9), curseur: booleen, noel: booleen, argent: booleen, paysBoost: choix(["fr", "us"]),
+  investi: v => nombreBorne(v, 0, 1e9), retire: v => nombreBorne(v, 0, 1e9), investiUsd: v => nombreBorne(v, 0, 1e9), retireUsd: v => nombreBorne(v, 0, 1e9), curseur: booleen, noel: booleen, argent: booleen, paysBoost: choix(IDS_PAYS.concat([ID_PERSO])),
+  boostPerso: v => {      // « Mon tableau » : seulement un tableau entièrement valide (sinon refusé, et remplacé par la valeur par défaut)
+    if (!Array.isArray(v)) return undefined;
+    if (!v.length) return [];
+    if (v.length > MAX_LIGNES_BOOST) return undefined;
+    const lignes = [];
+    for (const l of v) {
+      if (!l || typeof l !== "object" || Array.isArray(l)) return undefined;
+      lignes.push({ de: typeof l.de === "number" ? l.de : NaN, a: l.a === null ? null : (typeof l.a === "number" ? l.a : NaN), m: typeof l.m === "number" ? l.m : NaN });
+    }
+    const r = validerTableauBoost(lignes);
+    return r.ok ? r.tableau : undefined;
+  },
   butMontant: v => nombreBorne(v, 0, 1e9), butDevise: choix(["usd", "eur"]), butPeriode: choix(["jour", "semaine", "mois", "an"]),
   loyerActuel: v => nombreBorne(v, 0, 1e9), loyerDate: v => v === null ? null : dateIso(v), loyerRythme: v => v === null ? null : nombreBorne(v, 0, 1),
   objectif: v => nombreBorne(v, 0, 1e9),
@@ -82,36 +94,49 @@ function lireStockage(rapport) {
 // SCHEMA_ACTUEL = numéro du format écrit par ce site. Pour changer le format d’une clé, ou en ajouter une qui demande
 // un calcul : monte SCHEMA_ACTUEL de 1 et ajoute l’entrée MIGRATIONS[N] (elle convertit un état du schéma N-1 vers N).
 // Chaque migration doit pouvoir être rejouée sans dégât (un ancien onglet peut réécrire des données sans schéma).
-const SCHEMA_ACTUEL = 1;
+const SCHEMA_ACTUEL = 3;
 const MIGRATIONS = {
   // 1 : sauvegardes d’avant le schéma (v5.1 et v5.2). Les clés manquantes sont déjà ajoutées par migrer() ;
   //     ici, on fige le rythme de revenu d’un loyer saisi sans rythme mémorisé (page Mon compte).
   1: e => {
     if (e.loyerDate && (e.loyerRythme === null || e.loyerRythme === undefined)) e.loyerRythme = bilan(e).jour / 86400;
-  }
+  },
+  // 2 : pays du boost (v5.3). Avant, le tableau dépendait de la langue : une sauvegarde sans réglage garde donc son
+  //     ancien tableau (France si elle était en français, États-Unis si elle était en anglais), pour que ses résultats ne changent pas.
+  //     Un nouveau visiteur (aucune donnée) reçoit le pays déduit de son navigateur (valeur par défaut). boostPerso = [] par défaut.
+  2: (e, presentes) => {
+    if (presentes.size > 0 && !presentes.has("paysBoost")) e.paysBoost = e.lang === "en" ? "us" : "fr";
+  },
+  // 3 : montants réels en dollars (investiUsd, retireUsd) pour la version anglaise, séparés de investi et retire (en euros,
+  //     version française) pour que les montants saisis en euros ne soient jamais lus comme des dollars. Ajoutées à 0 par migrer().
+  3: () => {}
 };
 // Amène l’état e au schéma actuel : ajoute les clés manquantes (valeurs par défaut), puis rejoue les migrations dans l’ordre.
-function migrer(e) {
+// « presentes » = clés réellement présentes dans les données d’origine, avant l’ajout des valeurs par défaut
+// (les migrations s’en servent pour savoir si un réglage existait déjà).
+function migrer(e, presentes = new Set(Object.keys(e))) {
+  presentes = new Set(presentes);
   for (const k of Object.keys(DEFAUTS))
     if (!Object.prototype.hasOwnProperty.call(e, k)) e[k] = cloner(DEFAUTS[k]);
   let v = Number.isInteger(e.schema) && e.schema > 0 ? e.schema : 0;
   if (v > SCHEMA_ACTUEL) return e;       // sauvegarde d’une version plus récente du site : on n’y touche pas
-  while (v < SCHEMA_ACTUEL) { v++; if (MIGRATIONS[v]) MIGRATIONS[v](e); }
+  while (v < SCHEMA_ACTUEL) { v++; if (MIGRATIONS[v]) MIGRATIONS[v](e, presentes); }
   e.schema = v;
   return e;
 }
 // Construit l’état à partir d’une sauvegarde importée : valeurs valides seulement, défauts pour le reste, puis migration.
 // La langue et le menu restent ceux de cet appareil (courant).
 function etatDepuisSauvegarde(donnees, courant, rapport) {
-  const neuf = Object.assign(cloner(DEFAUTS), nettoyerEtat(donnees, rapport));
+  const neuf = migrer(nettoyerEtat(donnees, rapport));   // migrer() ajoute les défauts ; la langue de la sauvegarde sert à retrouver son ancien tableau de boost
   neuf.lang = courant.lang; neuf.menu = courant.menu;
-  return migrer(neuf);
+  return neuf;
 }
 
 let etat = cloner(DEFAUTS);
-Object.assign(etat, lireStockage());
+const stockeAuDemarrage = lireStockage();
+Object.assign(etat, stockeAuDemarrage);
 let instantane = cloner(etat);   // dernier état connu du stockage : sert à repérer ce que CET onglet a modifié
-migrer(etat);                    // passe l’état au schéma actuel ; la différence avec « instantane » est écrite au prochain sauver()
+migrer(etat, Object.keys(stockeAuDemarrage));                    // passe l’état au schéma actuel ; la différence avec « instantane » est écrite au prochain sauver()
 
 // Plusieurs onglets : on ne réécrit que les clés modifiées par cet onglet, sur la version la plus récente du stockage
 const memeValeur = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -167,13 +192,32 @@ const $ = s => document.querySelector(s);
 const num = v => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
 const valeurChamp = v => (+v === 0 ? "" : String(v));               // champ vide (placeholder « 0 ») quand la valeur est 0
 function initChamp(el) { el.placeholder = "0"; el.addEventListener("focus", () => el.select()); }
-// Pays du boost : réglage indépendant de la langue (paliersActifs() est dans calcul.js)
-const nomPays = () => tr(etat.paysBoost === "us" ? "États-Unis" : "France");
+// Pays du boost : réglage indépendant de la langue (les tableaux et paliersActifs() sont dans data.js et calcul.js)
+// Nom affiché avec son drapeau (pied de page, titre du tableau) ; textes de data.js ou tr(), jamais saisis par l’utilisateur
+function nomPays() {
+  const p = paysParId(etat.paysBoost);
+  return etat.paysBoost === ID_PERSO ? "✏️ " + tr("Mon tableau") : (p ? p.drapeau + " " + p.nom : "");
+}
+// Remplit le sélecteur : les 20 pays (triés par nom) puis « Mon tableau »
+function optionsPays() {
+  return BOOST_PAYS.slice().sort((a, b) => a.nom.localeCompare(b.nom, loc()))
+    .map(p => "<option value='" + p.id + "'>" + p.drapeau + " " + p.nom + "</option>").join("") +
+    "<option value='" + ID_PERSO + "'>✏️ " + tr("Mon tableau") + "</option>";
+}
 function lierPays(apres) {
   const el = $("#paysBoost");
   if (!el) return;
+  el.innerHTML = optionsPays();
   el.value = etat.paysBoost;
-  el.addEventListener("change", () => { etat.paysBoost = el.value === "us" ? "us" : "fr"; sauver(); majPied(); apres(); });
+  el.addEventListener("change", () => {
+    const v = el.value;
+    if (v !== ID_PERSO && !IDS_PAYS.includes(v)) return;
+    if (v === ID_PERSO && !etat.boostPerso.length) {        // première fois : on part du tableau du pays précédent
+      const depart = paliersActifs();
+      etat.boostPerso = lignesDepuisPaliers(depart.length ? depart : TABLES_BOOST.eu);
+    }
+    etat.paysBoost = v; sauver(); majPied(); apres();
+  });
 }
 
 function fmt(v) {                         // au moins 2 décimales ; 0 s'affiche « 0,00 » ; valable aussi pour les négatifs
@@ -296,20 +340,114 @@ function initRevenus() {
 // ===== Page : Boost vidéo =====
 function initBoost() {
   const afficher = () => {
-    const n = nbParcelles();
+    const n = nbParcelles(), pays = paysParId(etat.paysBoost), paliers = paliersActifs();
     $("#titre-boost").textContent = tr("🎬 Multiplicateurs du boost vidéo") + " (" + nomPays() + ")";
-    $("#paliers-boost").innerHTML = paliersActifs().map(p => {
+    $("#paliers-boost").innerHTML = paliers.length ? paliers.map(p => {
       const actif = n >= p[0] && (p[1] === null || n <= p[1]);
       return "<tr" + (actif ? " class='choisi'" : "") + "><td>" + n1(p[0]) + (p[1] === null ? tr(" et plus") : tr(" à ") + n1(p[1])) +
-        "</td><td>" + p[2] + "x</td><td>" + (p[1] === null ? tr("Illimité") : tr("{0} parcelles").replace("{0}", () => n1(p[1] - p[0] + 1))) + "</td></tr>";
-    }).join("");
+        "</td><td>" + n1(p[2]) + "x</td><td>" + (p[1] === null ? tr("Illimité") : tr("{0} parcelles").replace("{0}", () => n1(p[1] - p[0] + 1))) + "</td></tr>";
+    }).join("") : "<tr><td colspan='3'>" + tr("Ton tableau est vide : ajoute des lignes ci-dessous.") + "</td></tr>";
+    // statut des données, date de vérification, pays qui partagent le même tableau
+    let st;
+    if (etat.paysBoost === ID_PERSO) st = "<span class='statut'>" + tr("✏️ Tableau personnalisé : saisi par toi") + "</span>";
+    else if (pays && pays.statut === "verifie") st = "<span class='statut ok'>" + tr("✅ Vérifié") + "</span> " + tr("Vérifié le {0}").replace("{0}", () => dateFr(pays.verifie));
+    else st = "<span class='statut'>" + tr("👥 Communautaire, à confirmer dans ton app") + "</span>";
+    const memes = pays ? BOOST_PAYS.filter(x => x.groupe === pays.groupe && x.id !== pays.id) : [];
+    if (memes.length) st += "<br>" + tr("Même tableau que :") + " " + memes.map(x => x.drapeau + " " + x.nom).join(" · ");
+    if (pays && pays.note) st += "<br>" + pays.note;
+    $("#statut-pays").innerHTML = st;
     $("#nb-parcelles").textContent = n;
     $("#mult-actuel").textContent = "×" + fmt(multiplicateur());
   };
+  const editeur = initEditeurPerso(afficher);
   lierAuto(afficher);
-  lierPays(afficher);
+  lierPays(() => { afficher(); editeur(); });
   afficher();
+  editeur();
 }
+
+// Éditeur de « Mon tableau » : lignes de / à / multiplicateur. Le tableau n’est enregistré (etat.boostPerso) que s’il est valide ;
+// sinon les erreurs s’affichent et les calculs gardent le dernier tableau valide. Tout est construit avec textContent (pas de HTML).
+// Renvoie une fonction qui recharge l’éditeur depuis l’état (à appeler quand le pays change).
+function initEditeurPerso(rafraichir) {
+  const carte = $("#carte-perso"), zone = $("#perso-lignes"), msg = $("#perso-msg"), sel = $("#perso-copie");
+  let brouillon = [];
+  const el = (tag, props, ...enfants) => { const e = document.createElement(tag); Object.assign(e, props || {}); enfants.forEach(x => e.append(x)); return e; };
+  const modele = (cle, ...v) => v.reduce((t, x, i) => t.replace("{" + i + "}", () => String(x)), tr(cle));
+  const valeur = i => i.value.trim() === "" ? NaN : Number(i.value);
+  const lire = () => {                        // relit les champs dans le brouillon
+    zone.querySelectorAll("tr[data-i]").forEach(tr_ => {
+      const i = +tr_.dataset.i, c = tr_.querySelectorAll("input");
+      brouillon[i] = { de: valeur(c[0]), a: i === brouillon.length - 1 ? null : valeur(c[1]), m: valeur(c[2]) };
+    });
+  };
+  const verifier = () => {
+    const r = validerTableauBoost(brouillon);
+    msg.replaceChildren();
+    if (r.ok) {
+      etat.boostPerso = r.tableau; sauver(); rafraichir();
+      msg.className = "succes"; msg.append(tr("✅ Tableau enregistré."));
+    } else {
+      msg.className = "alerte";
+      msg.append(el("b", {}, tr("Ce tableau n’est pas enregistré tant qu’il est invalide : les calculs gardent le dernier tableau valide.")), el("ul", {}, ...r.erreurs.map(t => el("li", { textContent: t }))));
+    }
+    msg.hidden = false;
+  };
+  const dessiner = () => {
+    const corps = el("tbody");
+    brouillon.forEach((l, i) => {
+      const dernier = i === brouillon.length - 1, k = i + 1;
+      const champ = (v, nom, extra) => {
+        const c = el("input", Object.assign({ type: "number", min: "1", step: "1", value: Number.isFinite(v) ? v : "", title: modele(nom, k) }, extra));
+        c.setAttribute("aria-label", modele(nom, k));
+        return c;
+      };
+      const cDe = champ(l.de, "Ligne {0} : de"), cA = dernier ? champ(NaN, "Ligne {0} : à", { type: "text", value: "+", disabled: true }) : champ(l.a, "Ligne {0} : à");
+      const cM = champ(l.m, "Ligne {0} : multiplicateur", { step: "any", min: "0" });
+      [cDe, cA, cM].forEach(c => c.addEventListener("input", () => { lire(); verifier(); }));
+      const sup = el("button", { type: "button", textContent: "🗑️", title: modele("Supprimer la ligne {0}", k), disabled: brouillon.length < 2 });
+      sup.setAttribute("aria-label", modele("Supprimer la ligne {0}", k));
+      sup.addEventListener("click", () => {
+        lire(); brouillon.splice(i, 1);
+        if (brouillon.length) brouillon[brouillon.length - 1].a = null;      // la nouvelle dernière ligne devient « sans limite »
+        dessiner(); verifier();
+      });
+      const ligne = el("tr", {}, el("td", {}, cDe), el("td", {}, cA), el("td", {}, cM), el("td", {}, sup));
+      ligne.dataset.i = i;
+      corps.append(ligne);
+    });
+    const t = el("table", { className: "perso-table" }, el("thead", {}, el("tr", {}, el("th", { textContent: tr("De") }), el("th", { textContent: tr("À") }), el("th", { textContent: tr("Multiplicateur") }), el("th", {}))), corps);
+    zone.replaceChildren(t);
+  };
+  $("#perso-ajouter").addEventListener("click", () => {
+    lire();
+    const l = brouillon[brouillon.length - 1];
+    if (!l) brouillon.push({ de: 1, a: null, m: 20 });
+    else {
+      l.a = Number.isFinite(l.de) ? l.de + 49 : NaN;                        // l’ancienne dernière ligne reçoit une fin, à ajuster
+      const m = Number.isFinite(l.m) && l.m > 0 ? Math.round((l.m > 1 ? l.m - 1 : l.m / 2) * 100) / 100 : NaN;
+      brouillon.push({ de: Number.isFinite(l.a) ? l.a + 1 : NaN, a: null, m });
+    }
+    dessiner(); verifier();
+  });
+  sel.innerHTML = optionsPays();
+  sel.value = "fr";
+  $("#perso-copier").addEventListener("click", () => {
+    const p = paysParId(sel.value);
+    if (!p) return;
+    brouillon = lignesDepuisPaliers(TABLES_BOOST[p.groupe]);
+    dessiner(); verifier();
+  });
+  return () => {                              // (re)charge l’éditeur depuis l’état
+    carte.hidden = etat.paysBoost !== ID_PERSO;
+    if (carte.hidden) return;
+    brouillon = etat.boostPerso.map(l => ({ de: l.de, a: l.a, m: l.m }));
+    dessiner();
+    msg.replaceChildren(); msg.hidden = !!brouillon.length;
+    if (!brouillon.length) { msg.className = "info"; msg.append(tr("Ton tableau est vide : ajoute une ligne ou copie le tableau d’un pays.")); }
+  };
+}
+
 
 // ===== Page : Badges =====
 function initBadges() {
@@ -350,6 +488,8 @@ const tuile = (titre, valeur, gros, extra) => "<div class='tuile'><div class='gr
 
 // ===== Page : Mon compte =====
 function initCompte() {
+  // Argent réel : en euros en français (investi, retire), en dollars en anglais (investiUsd, retireUsd) ; les deux séries restent séparées
+  const CLE_INVESTI = EUROS_ACTIFS ? "investi" : "investiUsd", CLE_RETIRE = EUROS_ACTIFS ? "retire" : "retireUsd", argent = EUROS_ACTIFS ? eur : usd;
   const afficher = () => {
     const b = bilan(), moy = b.jour / 86400, euros365 = b.jour * 365;
     $("#t-depenses").innerHTML = tableau([tr("Poste"), tr("Quantité"), "Atlas Bucks"], [
@@ -363,10 +503,10 @@ function initCompte() {
       tuile(tr("💎 Valeur (loyer converti, 0,04 $/AB)"), usd(b.ab * AB_USD_BAS)) +
       tuile(tr("💎 Valeur (achat, environ 0,05 $/AB)"), usd(b.ab * AB_USD_HAUT)) +
       tuile(tr("⏳ Remboursé en (achat)"), duree(euros365 ? b.ab * AB_USD_HAUT / euros365 * 31536000 : 0)) + "</div>";
-    const investi = +etat.investi || 0, retire = +etat.retire || 0, benefice = retire - investi;
-    const sg = v => (v > 0 ? "+" : v < 0 ? "−" : "") + eur(Math.abs(v));
+    const investi = +etat[CLE_INVESTI] || 0, retire = +etat[CLE_RETIRE] || 0, benefice = retire - investi;
+    const sg = v => (v > 0 ? "+" : v < 0 ? "−" : "") + argent(Math.abs(v));
     $("#bilan-argent").innerHTML = "<div class='grille'>" +
-      tuile(tr("📥 Investi"), eur(investi)) + tuile(tr("📤 Retiré"), eur(retire)) +
+      tuile(tr("📥 Investi"), argent(investi)) + tuile(tr("📤 Retiré"), argent(retire)) +
       tuile(tr("🏆 Bénéfice"), sg(benefice), true, benefice < 0 ? "neg" : "") + "</div>" +
       tr("<p class='gris'>Bénéfice = argent retiré − argent investi.</p>");
     const part = b.jour ? (b.jour - b.base * 86400) / b.jour * 100 : 0;
@@ -383,7 +523,7 @@ function initCompte() {
     ];
     $("#infos-compte").innerHTML = li.map(x => "<li>" + x + "</li>").join("");
   };
-  for (const id of ["prix", "gratuites", "badgesGratuits", "ameliorees", "investi", "retire"]) lierChamp(id, id, afficher);
+  for (const [id, cle] of [["prix", "prix"], ["gratuites", "gratuites"], ["badgesGratuits", "badgesGratuits"], ["ameliorees", "ameliorees"], ["investi", CLE_INVESTI], ["retire", CLE_RETIRE]]) lierChamp(id, cle, afficher);
   afficher();
 
   // --- Objectif de retrait : loyer estimé en direct, avec le rythme de revenu mémorisé à la saisie ---
@@ -406,7 +546,7 @@ function initCompte() {
         (sec < 3.15e9 ? tr(", soit le <b>") + dateFr(new Date(Date.now() + sec * 1000).toISOString()) + "</b>." : ".");
     }
     $("#obj-resultat").innerHTML = "<div class='jauge'><div style='width:" + pct + "%'></div></div>" +
-      tr("<p>💰 Loyer estimé : <b>") + usd(est) + tr("</b> sur ") + usd(obj) + " (" + n1(pct) + tr(" %, environ ") + eur(obj / t) + ")</p><p>" + msg + "</p>" +
+      tr("<p>💰 Loyer estimé : <b>") + usd(est) + tr("</b> sur ") + usd(obj) + " (" + n1(pct) + (EUROS_ACTIFS ? tr(" %, environ ") + eur(obj / t) : " %") + ")</p><p>" + msg + "</p>" +
       (etat.loyerDate ? tr("<p class='gris'>Loyer saisi le ") + dateFr(etat.loyerDate) + " · " + heureFr(etat.loyerDate) + ".</p>" : "") +
       (change ? tr("<p class='gris'>⚠️ Ton rythme de revenu a changé depuis la saisie (de {0} à {1} par jour). L’estimation garde l’ancien rythme jusqu’à ta prochaine saisie.</p>")
         .replace("{0}", () => usd(rythme * 86400)).replace("{1}", () => usd(moy * 86400)) + tr("<p><button id='btn-recaler'>Recaler maintenant</button></p>") : "");
@@ -609,7 +749,7 @@ function initObjectif() {
     const t = +etat.eur || 1.11;
     const cible = cibleParJour();
     $("#but-equiv").innerHTML = cible
-      ? "= " + usd(cible) + tr(" par jour · ") + usd(cible * 7) + tr(" par semaine · ") + usd(cible * 30) + tr(" par mois · ") + usd(cible * 365) + tr(" par an (environ ") + eur(cible * 30 / t) + tr(" par mois)") : "";
+      ? "= " + usd(cible) + tr(" par jour · ") + usd(cible * 7) + tr(" par semaine · ") + usd(cible * 30) + tr(" par mois · ") + usd(cible * 365) + (EUROS_ACTIFS ? tr(" par an (environ ") + eur(cible * 30 / t) + tr(" par mois)") : tr(" par an")) : "";
     if (!cible) { $("#but-resultat").innerHTML = tr("<div class='info'>Indique un montant à gagner pour voir ce qu’il te faut.</div>"); return; }
 
     const b = bilan(), n = b.n, badges = +etat.badges || 0, bonus = bonusBadges(badges), h = num(etat.heures), rBar = rendementMoyen();
@@ -629,7 +769,7 @@ function initObjectif() {
       tr("<p>Pour gagner <b>") + usd(cible) + tr(" par jour</b> avec ") + (n ? tr("ton mélange de parcelles") : tr("des parcelles communes")) + ", <b>" + h + tr(" h de boost par jour</b>") + srb +
       tr(" et tes <b>") + badges + " badges (+" + Math.round(bonus * 100) + tr(" %)</b>, il te faut <b>") + n1(r.min) + tr(" parcelles</b>.</p>");
     if (manque) {
-      html += tr("<p>💰 Pour les <b>") + n1(manque) + tr("</b> parcelles manquantes : <b>") + n1(abCout) + tr(" Atlas Bucks</b> (environ ") + eur(abCout * AB_USD_HAUT / t) + tr(" si tu les achètes)") +
+      html += tr("<p>💰 Pour les <b>") + n1(manque) + tr("</b> parcelles manquantes : <b>") + n1(abCout) + tr(" Atlas Bucks</b> (environ ") + (EUROS_ACTIFS ? eur(abCout * AB_USD_HAUT / t) : usd(abCout * AB_USD_HAUT)) + tr(" si tu les achètes)") +
         (b.jour > 0 ? tr(". Avec ton loyer actuel, il te faudrait environ <b>") + duree(abCout * AB_USD_BAS / b.jour * 86400) + tr("</b> pour les payer (sans compter que ton revenu grandit en route).") : ".") + "</p>";
     }
     html += "</div>";
@@ -664,14 +804,126 @@ function initObjectif() {
       tr("<p class='gris'>Les parcelles rares rapportent plus, donc il en faut moins. Calcul avec tes heures de boost et tes badges actuels.</p></div>");
     $("#but-resultat").innerHTML = html;
   };
+  if (!EUROS_ACTIFS) { const o = $("#butDevise option[value='eur']"); if (o) o.remove(); }   // en anglais : seulement « $ »
   for (const [id, cle] of [["butDevise", "butDevise"], ["butPeriode", "butPeriode"]]) {
     const sel = $("#" + id);
-    sel.value = etat[cle];
+    sel.value = id === "butDevise" && !EUROS_ACTIFS && etat[cle] === "eur" ? "usd" : etat[cle];   // « eur » enregistré mais anglais : affiché et calculé comme « usd », sans réécrire la valeur
     sel.addEventListener("change", () => { etat[cle] = sel.value; sauver(); afficher(); });
   }
   lierChamp("butMontant", "butMontant", () => { etat.butChanges = (etat.butChanges || 0) + 1; sauver(); afficher(); });
   lierHeures(afficher);
   afficher();
+}
+
+// ===== Page : Achat et simulateur =====
+// Les calculs (analyserAchats, comparerSimulation, copieSimulation…) sont dans js/calcul.js.
+// Rien de cette page n'est enregistré : ni la somme, ni la simulation (jamais de sauver(), d'historique ni de succès).
+const modele = (cle, ...v) => msgBoost(cle, ...v);   // texte avec marqueurs {0}, {1}… (valeurs = nombres ou textes du site)
+const signe = v => v > 0 ? "+" : v < 0 ? "−" : "";
+function initAchat() {
+  const t = +etat.eur || 1.11;
+  const options = cles => cles.map(k => "<option value='" + k + "'>" + NOMS[k] + "</option>").join("");
+  $("#achat-rarete").innerHTML = options(Object.keys(TAUX));
+  $("#achat-up").innerHTML = options(["commune", "rare", "epique"]);
+  let budget = 100;
+  const champ = $("#achat-budget");
+  initChamp(champ);
+  champ.value = valeurChamp(budget);
+  const gain = v => signe(v) + usd(Math.abs(v)) + (EUROS_ACTIFS ? " · " + signe(v) + eur(Math.abs(v) / t) : "");   // dollars, et euros en français
+  const nomCourt = id => ({ parcelle: tr("🌍 Parcelles"), badge: tr("🏅 Badges"), amelioration: tr("⬆️ Amélioration Légendaire"), palier: tr("🎬 Palier de boost suivant") })[id];
+  const libelle = o => {
+    const a = o.achat, b0 = +etat.badges || 0;
+    if (!a) return nomCourt(o.id);
+    if (o.id === "parcelle") return nomCourt(o.id) + " : " + n1(a.quantite) + " × " + NOMS[a.rarete];
+    if (o.id === "badge") return nomCourt(o.id) + " : " + n1(a.quantite) + " (" + n1(b0) + " → " + n1(b0 + a.quantite) + ", +" + Math.round(bonusBadges(b0 + a.quantite) * 100) + " %)";
+    if (o.id === "amelioration") return nomCourt(o.id) + " : " + n1(a.quantite) + " × " + NOMS[a.rarete] + " → " + NOMS.legendaire;
+    return nomCourt(o.id) + " : " + modele("{0} parcelles → ×{1} (au lieu de ×{2})", n1(o.k), fmt(o.mApres), fmt(o.mAvant));
+  };
+  const raison = o => ({
+    prix: () => tr("indique le prix d’une parcelle sur la page Mon compte"),
+    aucune: () => modele("tu n’as aucune parcelle {0}", NOMS[o.rareteUp]),
+    vide: () => tr("tu n’as pas encore de parcelle"),
+    manuel: () => tr("le multiplicateur est saisi à la main (Mes stats) : il n’y a pas de palier"),
+    aucun: () => tr("pas de palier de boost suivant")
+  })[o.raison]();
+
+  const afficherAchat = () => {
+    const r = analyserAchats(etat, budget, { rarete: $("#achat-rarete").value, rareteUp: $("#achat-up").value });
+    $("#achat-prix").textContent = r.prix > 0
+      ? modele("Prix d’une parcelle : {0} Atlas Bucks (modifiable sur la page Mon compte). Badge : {1} AB. Amélioration Légendaire : {2} AB.", n1(r.prix), n1(COUT_BADGE), n1(COUT_LEGENDAIRE))
+      : tr("Le prix d’une parcelle est à 0 : indique-le sur la page Mon compte.");
+    const possibles = r.options.filter(o => o.possible).length;
+    let html = "<div class='carte'><h2>" + tr("📊 Classement des achats") + "</h2>";
+    if (r.budget <= 0) html += "<div class='info'>" + tr("Indique une somme d’Atlas Bucks à dépenser.") + "</div>";
+    else if (r.meilleur) html += modele("<div class='succes'>🏆 Meilleur achat pour {0} Atlas Bucks : <b>{1}</b> — {2} par jour.</div>", n1(r.budget), libelle(r.meilleur), gain(r.meilleur.gainJour));
+    else if (possibles) html += modele("<div class='info'>Avec {0} Atlas Bucks, aucun des achats possibles n’augmente ton revenu.</div>", n1(r.budget));
+    else {
+      const moins = Math.min(...r.options.filter(o => o.coutUnit > 0).map(o => o.coutUnit));
+      html += isFinite(moins) ? modele("<div class='info'>{0} Atlas Bucks ne suffisent pour aucun de ces achats : le moins cher en demande {1}.</div>", n1(r.budget), n1(moins))
+        : "<div class='info'>" + tr("Aucun achat n’est possible avec tes réglages actuels.") + "</div>";
+    }
+    // une carte par achat, classées du meilleur au moins bon (🔒 = impossible avec cette somme) ; la meilleure est surlignée
+    let rang = 0;
+    const metrique = (titre, valeur) => "<div><div class='gris'>" + titre + "</div><b>" + valeur + "</b></div>";
+    html += r.options.map((o, i) => "<div class='achat-carte" + (r.meilleur && i === 0 ? " choisi" : "") + (o.possible ? "" : " grise") + "'>" +
+      "<div class='achat-tete'><span class='achat-rang'>" + (o.possible ? ++rang : "🔒") + "</span><b>" + libelle(o) + "</b></div>" +
+      (o.sansMetriques ? "" : "<div class='achat-metr'>" + metrique(tr("Coût"), n1(o.cout) + " AB") + metrique(tr("Gain par jour"), gain(o.gainJour)) +
+        metrique(tr("Gain par jour pour 100 AB"), signe(o.gainPar100) + usd(Math.abs(o.gainPar100))) + metrique(tr("Remboursé en"), duree(o.remboursementSec)) + "</div>") + "</div>").join("");
+    const notes = [];
+    for (const o of r.options) {
+      if (o.raison) notes.push([o.id, raison(o)]);
+      else if (!o.possible && r.budget > 0) notes.push([o.id, modele("il te manque {0} Atlas Bucks", n1(o.manque))]);
+      if (o.sansLoyer) notes.push([o.id, tr("tu n’as pas de parcelle : un badge ne rapporte rien sans loyer")]);
+      if (o.gainSec !== undefined) notes.push([o.id, modele("+{0} par seconde pour chaque parcelle améliorée (hors boost)", usd(o.gainSec))]);
+    }
+    if (notes.length) html += "<ul>" + notes.map(x => "<li><b>" + nomCourt(x[0]) + "</b> : " + x[1] + "</li>").join("") + "</ul>";
+    for (const o of r.options) {       // palier de boost franchi : avertissement si le revenu total baisse (comme sur la page Objectif)
+      if (o.sansMetriques) continue;
+      if (o.baisse) html += modele("<div class='alerte'>⚠️ {0} : tu passes de ×{1} à ×{2} et ton revenu total baisse de {3} par jour.</div>", nomCourt(o.id), fmt(o.mAvant), fmt(o.mApres), usd(-o.gainJour));
+      else if (o.palier) html += modele("<div class='info'>🎬 {0} : tu passes de ×{1} à ×{2} ; ton revenu total augmente quand même de {3} par jour.</div>", nomCourt(o.id), fmt(o.mAvant), fmt(o.mApres), usd(o.gainJour));
+    }
+    html += tr("<p class='gris'>Estimation : les prix et les taux peuvent changer, vérifie dans l’app. Les gains tiennent compte de ton boost (et des Super Rent Boost si tu les as cochés), pas des gains annexes.</p>") + "</div>";
+    $("#achat-resultat").innerHTML = html;
+  };
+  champ.addEventListener("input", () => { budget = Math.max(0, +champ.value || 0); afficherAchat(); });
+  $("#achat-rarete").addEventListener("change", afficherAchat);
+  $("#achat-up").addEventListener("change", afficherAchat);
+
+  // --- Simulateur « Et si… » : une copie de l'état, modifiée ici seulement ---
+  let sim = copieSimulation(etat);
+  const ecartArgent = (x, y, f) => {
+    const d = y - x, pct = x > 0 ? (y / x - 1) * 100 : null;
+    return signe(d) + f(Math.abs(d)) + (pct === null ? "" : " (" + signe(pct) + n1(Math.abs(pct)) + " %)");
+  };
+  const afficherSim = () => {
+    const c = comparerSimulation(etat, sim), a = c.actuel, b = c.simule, dollars = [[tr("📅 Par jour"), "jour"], [tr("🗓️ Par mois (30 j)"), "mois"], [tr("📆 Par an"), "an"]];
+    const ligneNb = (titre, x, y) => [titre, n1(x), n1(y), signe(y - x) + n1(Math.abs(y - x))];
+    const lignes = [ligneNb(tr("🌍 Parcelles"), a.n, b.n), ligneNb(tr("🏅 Badges"), a.badges, b.badges), ligneNb(tr("⏱️ Heures de boost par jour"), a.heures, b.heures),
+      [tr("🚀 Multiplicateur"), "×" + fmt(a.m), "×" + fmt(b.m), signe(b.m - a.m) + fmt(Math.abs(b.m - a.m))]]
+      .concat(dollars.map(([titre, cle]) => [titre, usd(a[cle]), usd(b[cle]), ecartArgent(a[cle], b[cle], usd)]));
+    if (EUROS_ACTIFS) lignes.push([tr("🗓️ Par mois (€)"), eur(a.mois / t), eur(b.mois / t), ecartArgent(a.mois / t, b.mois / t, eur)]);
+    $("#sim-resultat").innerHTML = "<div class='table-compacte'>" + tableau(["", tr("Actuel"), tr("Simulé"), tr("Écart")], lignes) + "</div>";
+  };
+  const remplirSim = () => {
+    for (const k of Object.keys(TAUX)) $("#sim-" + k).value = valeurChamp(sim.n[k]);
+    $("#sim-badges").value = valeurChamp(sim.badges);
+    $("#sim-pays").value = sim.paysBoost;
+    $("#sim-heures").value = sim.heures; $("#sim-hv").textContent = sim.heures;
+  };
+  for (const k of Object.keys(TAUX)) {
+    const el = $("#sim-" + k);
+    initChamp(el);
+    el.addEventListener("input", () => { sim.n[k] = Math.min(1e7, Math.max(0, Math.floor(+el.value || 0))); afficherSim(); });
+  }
+  initChamp($("#sim-badges"));
+  $("#sim-badges").addEventListener("input", e => { sim.badges = Math.min(10000, Math.max(0, Math.floor(+e.target.value || 0))); afficherSim(); });
+  $("#sim-pays").innerHTML = optionsPays();
+  $("#sim-pays").addEventListener("change", e => { if (e.target.value === ID_PERSO || IDS_PAYS.includes(e.target.value)) { sim.paysBoost = e.target.value; afficherSim(); } });
+  $("#sim-heures").addEventListener("input", e => { sim.heures = +e.target.value; $("#sim-hv").textContent = e.target.value; afficherSim(); });
+  $("#sim-reset").addEventListener("click", () => { sim = copieSimulation(etat); remplirSim(); afficherSim(); });
+  remplirSim();
+  afficherAchat();
+  afficherSim();
 }
 
 // ===== Fond animé : billets et pièces qui tombent (thème normal) =====
@@ -740,7 +992,7 @@ function majFond() {
 }
 
 // ===== Mode Noël =====
-const NOEL_EMOJIS = { stats: "🎅", revenus: "🎁", objectif: "🌟", evolution: "⛄", boost: "🔔", badges: "⭐", compte: "🧦", succes: "🏆", euros: "💶", infos: "📜" };
+const NOEL_EMOJIS = { stats: "🎅", revenus: "🎁", objectif: "🌟", achat: "🛷", evolution: "⛄", boost: "🔔", badges: "⭐", compte: "🧦", succes: "🏆", euros: "💶", infos: "📜" };
 
 function construireNav() {
   $("#nav").innerHTML = LIENS.map(l => {
@@ -876,7 +1128,7 @@ function boutonLangue() {
 }
 
 // ===== Démarrage : menu + page courante =====
-const LIENS = [["stats", "index.html", tr("🏠 Mes stats")], ["revenus", "revenus.html", tr("💰 Revenus")], ["objectif", "objectif.html", tr("🎯 Objectif revenu")], ["evolution", "evolution.html", tr("📈 Évolution")], ["boost", "boost-video.html", tr("🎬 Boost vidéo")], ["badges", "badges.html", "🏅 Badges"], ["compte", "compte.html", tr("🧾 Mon compte")], ["euros", "euros.html", "💶 Euros"], ["succes", "succes.html", tr("🏆 Succès")], ["infos", "infos.html", tr("ℹ️ Infos")]];
+// LIENS (les pages du menu) est défini dans data.js
 const page = document.body.dataset.page;
 traduirePage();
 construireNav();
@@ -965,5 +1217,5 @@ document.addEventListener("visibilitychange", () => {
 initNeige();
 initArgent();
 appliquerNoel();
-({ stats: initStats, revenus: initRevenus, boost: initBoost, badges: initBadges, compte: initCompte, evolution: initEvolution, objectif: initObjectif, succes: initSucces, euros: initEuros, infos: initInfos })[page]();
+({ stats: initStats, revenus: initRevenus, boost: initBoost, badges: initBadges, compte: initCompte, evolution: initEvolution, objectif: initObjectif, achat: initAchat, succes: initSucces, euros: initEuros, infos: initInfos })[page]();
 verifierSucces();

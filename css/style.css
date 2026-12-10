@@ -154,3 +154,28 @@ html.noel select{background:#f3ece0}
 /* Longs nombres (ex. « €0.542246 » en anglais) : ils passent à la ligne au lieu de déborder de leur tuile */
 .tuile{min-width:0;overflow-wrap:anywhere}
 @media (max-width:700px){.enorme{font-size:1.55rem}}
+
+/* ===== v5.3 : pays du boost, Mon tableau ===== */
+.statut{display:inline-block;padding:3px 12px;border-radius:99px;font-size:.85rem;font-weight:600;border:1px solid var(--bord);background:var(--surligne);color:var(--texte)}
+.statut.ok{border-color:var(--vert)}
+.perso-table input{width:3.5em;max-width:100%;padding:6px;border:1px solid var(--bord);border-radius:10px;background:var(--surligne);color:var(--texte);font-size:1rem}
+.perso-table input:disabled{background:transparent;border-color:transparent;text-align:center}
+.perso-table td,.perso-table th{text-align:left;padding:6px 3px}
+.perso-table th{font-size:.74rem}
+.perso-table button{padding:6px 8px}
+#perso-msg ul{margin:6px 0 0}
+#paysBoost,#perso-copie{max-width:260px}
+.perso-table input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.perso-table input::-webkit-inner-spin-button,.perso-table input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+/* ===== v5.3.3 : page Achat et simulateur ===== */
+.achat-carte{border:1px solid var(--bord);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--carte)}
+.achat-carte.choisi{background:var(--surligne);border-color:var(--vert);box-shadow:0 0 0 2px var(--vert)}
+.achat-carte.grise{opacity:.85}
+.achat-tete{display:flex;gap:10px;align-items:flex-start}
+.achat-rang{min-width:1.6em;text-align:center}
+.achat-metr{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}
+.achat-metr b{overflow-wrap:anywhere}
+.table-compacte td,.table-compacte th{white-space:normal;padding:5px 3px;font-size:.8rem}
+.table-compacte td:not(:first-child){overflow-wrap:anywhere}
+#achat-up,#achat-rarete,#sim-pays{max-width:260px}

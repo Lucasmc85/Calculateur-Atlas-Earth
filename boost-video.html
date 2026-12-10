@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Boost vidéo – Calculateur Atlas Earth</title>
-<link rel="stylesheet" href="css/style.css?v=5.3.0">
+<link rel="stylesheet" href="css/style.css?v=5.3.3">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌍</text></svg>">
 </head>
 <body data-page="boost">
@@ -15,7 +15,9 @@
 <div class="carte">
   <h2 id="titre-boost"></h2>
   <label for="paysBoost">Pays du boost</label>
-  <select id="paysBoost"><option value="fr">France</option><option value="us">États-Unis</option></select>
+  <select id="paysBoost"></select>
+  <p id="statut-pays"></p>
+  <p class="gris">Le taux de boost dépend du pays du joueur. Le Super Rent Boost ne s’applique que dans le pays où le compte a été créé.</p>
   <p class="gris">Le multiplicateur dépend du nombre de parcelles. Tu as <b id="nb-parcelles"></b> parcelles : ton palier est surligné.</p>
   <div class="defile"><table>
     <thead><tr><th>Nombre de parcelles</th><th>Multiplicateur</th><th>Taille du palier</th></tr></thead>
@@ -24,12 +26,21 @@
   <label><input type="checkbox" id="auto"> Utiliser ce tableau automatiquement (sinon : valeur saisie dans Mes stats)</label>
   <p>Multiplicateur actuellement utilisé : <b id="mult-actuel"></b></p>
 </div>
+<div class="carte" id="carte-perso" hidden>
+  <h2>✏️ Mon tableau</h2>
+  <p class="gris">Crée ton propre tableau : il est enregistré dès qu’il est valide. Règles : il commence à 1, les tranches se suivent sans trou, la dernière est sans limite (+), et les multiplicateurs diminuent d’une ligne à l’autre.</p>
+  <div class="defile" id="perso-lignes"></div>
+  <p><button type="button" id="perso-ajouter">➕ Ajouter une ligne</button></p>
+  <label for="perso-copie">Copier le tableau d’un pays</label>
+  <p><select id="perso-copie"></select> <button type="button" id="perso-copier">Copier</button></p>
+  <div id="perso-msg" role="status" hidden></div>
+</div>
 </main>
 </div>
-<script src="js/langue.js?v=5.3.0"></script>
-<script src="js/data.js?v=5.3.0"></script>
-<script src="js/succes.js?v=5.3.0"></script>
-<script src="js/calcul.js?v=5.3.0"></script>
-<script src="js/app.js?v=5.3.0"></script>
+<script src="js/langue.js?v=5.3.3"></script>
+<script src="js/data.js?v=5.3.3"></script>
+<script src="js/succes.js?v=5.3.3"></script>
+<script src="js/calcul.js?v=5.3.3"></script>
+<script src="js/app.js?v=5.3.3"></script>
 </body>
 </html>

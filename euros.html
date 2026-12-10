@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Euros – Calculateur Atlas Earth</title>
-<link rel="stylesheet" href="css/style.css?v=5.3.0">
+<script src="js/langue.js?v=5.3.3"></script>
+<script>
+// Les euros n'existent qu'en français : en anglais cette page n'existe pas, on repart tout de suite vers Mes stats (avant tout affichage)
+if (!EUROS_ACTIFS) { document.documentElement.style.display = "none"; location.replace("index.html"); }
+</script>
+<link rel="stylesheet" href="css/style.css?v=5.3.3">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌍</text></svg>">
 </head>
 <body data-page="euros">
@@ -24,10 +29,9 @@
 <p class="gris">Calculé avec tes heures de boost et ton multiplicateur (page Mes stats). La valeur du compte compte les Atlas Bucks investis au prix d’achat approximatif de 0,05 $ l’unité.</p>
 </main>
 </div>
-<script src="js/langue.js?v=5.3.0"></script>
-<script src="js/data.js?v=5.3.0"></script>
-<script src="js/succes.js?v=5.3.0"></script>
-<script src="js/calcul.js?v=5.3.0"></script>
-<script src="js/app.js?v=5.3.0"></script>
+<script>
+// (langue.js est déjà chargé plus haut) ; en anglais on ne charge rien d'autre : la page est remplacée par index.html
+if (EUROS_ACTIFS) document.write('<script src="js/data.js?v=5.3.3"><\/script><script src="js/succes.js?v=5.3.3"><\/script><script src="js/calcul.js?v=5.3.3"><\/script><script src="js/app.js?v=5.3.3"><\/script>');
+</script>
 </body>
 </html>

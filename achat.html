@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Achat et simulateur – Calculateur Atlas Earth</title>
+<link rel="stylesheet" href="css/style.css?v=5.3.3">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌍</text></svg>">
+</head>
+<body data-page="achat">
+<header class="barre"><button id="btn-menu" aria-label="Ouvrir ou fermer le menu">☰</button><h1>🌍 Calculateur Atlas Earth</h1><div class="outils" id="outils"></div></header>
+<div class="corps">
+<aside id="menu"><nav id="nav"></nav></aside>
+<main>
+<div class="carte">
+  <h2>🛒 Meilleur prochain achat</h2>
+  <p class="gris">Compare ce que rapporte une même somme d’Atlas Bucks : parcelles, badges, amélioration Légendaire ou passage au palier de boost suivant. Chaque gain est recalculé avec ton compte, tes heures de boost et le tableau de boost du pays choisi.</p>
+  <div class="grille">
+    <div><label for="achat-budget">Somme à dépenser (Atlas Bucks)</label><input type="number" id="achat-budget" min="0" step="any"></div>
+    <div><label for="achat-rarete">Rareté des parcelles achetées</label><select id="achat-rarete"></select></div>
+    <div><label for="achat-up">Parcelle à améliorer en Légendaire</label><select id="achat-up"></select></div>
+  </div>
+  <p class="gris" id="achat-prix"></p>
+</div>
+<div id="achat-resultat"></div>
+<div class="carte">
+  <h2>🧪 Simulateur « Et si… »</h2>
+  <p class="gris">Change les valeurs pour voir l’effet sur ton revenu. Tes vraies données ne sont jamais modifiées : la simulation n’est pas enregistrée (ni dans l’historique d’Évolution, ni dans les succès).</p>
+  <div class="grille">
+    <div><label for="sim-commune">⚪ Communes</label><input type="number" id="sim-commune" min="0"></div>
+    <div><label for="sim-rare">🔵 Rares</label><input type="number" id="sim-rare" min="0"></div>
+    <div><label for="sim-epique">🟣 Épiques</label><input type="number" id="sim-epique" min="0"></div>
+    <div><label for="sim-legendaire">🟡 Légendaires</label><input type="number" id="sim-legendaire" min="0"></div>
+  </div>
+  <label for="sim-badges">🏅 Nombre de badges</label>
+  <input type="number" id="sim-badges" min="0">
+  <label for="sim-pays">Pays du boost</label>
+  <select id="sim-pays"></select>
+  <label for="sim-heures">Heures de boost par jour : <b id="sim-hv"></b> (max 24)</label>
+  <input type="range" id="sim-heures" min="0" max="24" step="1">
+  <p><button type="button" id="sim-reset">↩️ Remettre à mes valeurs réelles</button></p>
+  <div id="sim-resultat"></div>
+</div>
+</main>
+</div>
+<script src="js/langue.js?v=5.3.3"></script>
+<script src="js/data.js?v=5.3.3"></script>
+<script src="js/succes.js?v=5.3.3"></script>
+<script src="js/calcul.js?v=5.3.3"></script>
+<script src="js/app.js?v=5.3.3"></script>
+</body>
+</html>
