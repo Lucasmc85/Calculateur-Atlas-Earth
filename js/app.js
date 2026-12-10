@@ -290,6 +290,7 @@ function initStats() {
   lierAuto(resume);
   lierPays(resume);
   lierHeures(resume);
+  initBord();
   enregistrerPoint();
   resume();
 }

@@ -179,3 +179,6 @@ html.noel select{background:#f3ece0}
 .table-compacte td,.table-compacte th{white-space:normal;padding:5px 3px;font-size:.8rem}
 .table-compacte td:not(:first-child){overflow-wrap:anywhere}
 #achat-up,#achat-rarete,#sim-pays{max-width:260px}
+/* ===== v5.3.4 : tableau de bord de Mes stats ===== */
+a.tuile-lien{display:block;color:inherit;text-decoration:none}
+a.tuile-lien:hover,a.tuile-lien:focus-visible{box-shadow:0 0 0 2px var(--vert)}

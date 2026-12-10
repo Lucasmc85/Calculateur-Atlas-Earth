@@ -448,6 +448,18 @@ const EN = {
 "Import terminé : {0} valeur(s) invalide(s) ignorée(s).": "Import finished: {0} invalid value(s) ignored."
 };
 
+Object.assign(EN, {
+ "📊 Tableau de bord": "📊 Dashboard",
+ "💰 Par jour (avec boost)": "💰 Per day (with boost)",
+ "{0} h de boost par jour": "{0} h of boost per day",
+ "🏅 Prochain palier de badges": "🏅 Next badge tier",
+ "🎬 Prochain palier de boost": "🎬 Next boost tier",
+ "{0} badge(s) de plus pour atteindre {1} badges (bonus {2} %) : {3} Atlas Bucks": "{0} more badge(s) to reach {1} badges ({2}% bonus): {3} Atlas Bucks",
+ "{0} parcelle(s) de plus : ×{1} (au lieu de ×{2})": "{0} more parcel(s): ×{1} (instead of ×{2})",
+ "⚠️ Le passage fait baisser ton revenu de {0} par jour.": "⚠️ Reaching it lowers your income by {0} per day.",
+ "Les pubs regardées pendant un event prolongent le boost. Le Super Rent Boost ne s’applique que dans le pays où le compte a été créé.": "Ads watched during an event extend the boost. The Super Rent Boost only applies in the country where the account was created."
+});
+
 const tr = s => (LANG === "en" && Object.prototype.hasOwnProperty.call(EN, s)) ? EN[s] : s;
 
 // Traduit les textes déjà présents dans les pages HTML (les textes créés par le JavaScript passent par tr())

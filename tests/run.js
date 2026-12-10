@@ -633,5 +633,7 @@ g("simulateur", () => {
   });
 });
 
+require("./bord.js")({ g, test, egal, proche, charger, compte, calc });
+
 console.log((nbKo ? "✗ " : "✓ ") + nbOk + " test(s) réussi(s)" + (nbKo ? ", " + nbKo + " en échec" : ""));
 process.exit(nbKo ? 1 : 0);

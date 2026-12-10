@@ -248,5 +248,32 @@ function comparerSimulation(reel, sim) {
   return { actuel: a, simule: b, ecartJour: b.jour - a.jour, ecartPct: a.jour > 0 ? (b.jour / a.jour - 1) * 100 : null };
 }
 
+// ===== Tableau de bord de Mes stats =====
+// Loyer estimé de l'app (même logique que l'objectif de retrait de Mon compte) : { est, rythme } ; now = Date.now() par défaut
+function loyerEstime(e = etat, now = Date.now()) {
+  const moy = bilan(e).jour / 86400;
+  const rythme = e.loyerDate ? (+e.loyerRythme || 0) : moy;
+  const depuis = e.loyerDate ? Math.max(0, (now - new Date(e.loyerDate).getTime()) / 1000) : 0;
+  return { est: (+e.loyerActuel || 0) + rythme * depuis, rythme };
+}
+// Les 4 tuiles du tableau de bord. Palier de boost : le gain est calculé en achetant des parcelles communes (comme analyserAchats).
+function tableauDeBord(e = etat, now = Date.now()) {
+  const b = bilan(e), obj = +e.objectif || 0, est = loyerEstime(e, now).est;
+  const badges = +e.badges || 0, bonus = bonusBadges(badges), suiv = PALIERS_BADGES.find(p => p[0] > badges);
+  const pp = prochainPalier(e);
+  let boost = pp;
+  if (!pp.raison) {
+    const e2 = etatApresAchat(e, { type: "parcelle", rarete: "commune", quantite: pp.k });
+    const gainJour = revenuJour(e2) - revenuJour(e);
+    boost = Object.assign({}, pp, { gainJour, baisse: gainJour < -1e-15 });
+  }
+  return {
+    jour: b.jour, heures: b.h,
+    objectif: { obj, est, pct: obj ? Math.min(100, est / obj * 100) : 0, reste: Math.max(0, obj - est) },
+    badges: suiv ? { max: false, manque: suiv[0] - badges, palier: suiv[0], bonusApres: suiv[1], gainPct: ((1 + suiv[1]) / (1 + bonus) - 1) * 100, ab: (suiv[0] - badges) * COUT_BADGE } : { max: true },
+    boost
+  };
+}
+
 // Pour les tests Node : tests/run.js charge ce fichier et lit module.exports
-if (typeof module !== "undefined") module.exports = { nombreSur, paysParId, paysParDefaut, validerTableauBoost, paliersDepuisLignes, lignesDepuisPaliers, paliersActifs, nbParcelles, bonusBadges, multiplicateur, loyerBase, parJour, srbJoursBrut, jourMoyen, bilan, cibleParJour, paliersBoost, rendementMoyen, besoinParcelles, copieEtat, copieSimulation, revenuJour, etatApresAchat, prochainPalier, analyserAchats, resumeEtat, comparerSimulation };
+if (typeof module !== "undefined") module.exports = { loyerEstime, tableauDeBord, nombreSur, paysParId, paysParDefaut, validerTableauBoost, paliersDepuisLignes, lignesDepuisPaliers, paliersActifs, nbParcelles, bonusBadges, multiplicateur, loyerBase, parJour, srbJoursBrut, jourMoyen, bilan, cibleParJour, paliersBoost, rendementMoyen, besoinParcelles, copieEtat, copieSimulation, revenuJour, etatApresAchat, prochainPalier, analyserAchats, resumeEtat, comparerSimulation };
