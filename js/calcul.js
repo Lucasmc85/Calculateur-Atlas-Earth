@@ -275,5 +275,48 @@ function tableauDeBord(e = etat, now = Date.now()) {
   };
 }
 
+// ===== Étape 7 : rappel de sauvegarde, taux du jour, CSV, bilan partagé =====
+const JOURS_RAPPEL_SAUVEGARDE = 30, MS_PAR_JOUR = 86400000;
+// Faut-il afficher le rappel ? Oui si l'utilisateur a des données, que sa dernière sauvegarde (ou, à défaut, son premier point
+// d'historique) date de plus de 30 jours, et qu'il n'a pas fermé le rappel depuis moins de 30 jours.
+function rappelSauvegardeDu(e = etat, now = Date.now()) {
+  const h = Array.isArray(e.historique) ? e.historique : [];
+  if (!(nbParcelles(e) > 0 || (+e.badges || 0) > 0 || h.length > 0)) return false;
+  const depart = Date.parse(e.derniereSauvegarde || (h[0] && h[0].d) || (e.jours || [])[0] || "");
+  if (!Number.isFinite(depart) || now - depart <= JOURS_RAPPEL_SAUVEGARDE * MS_PAR_JOUR) return false;
+  const ferme = Date.parse(e.rappelFerme || "");
+  return !(Number.isFinite(ferme) && now - ferme < JOURS_RAPPEL_SAUVEGARDE * MS_PAR_JOUR);
+}
+// Lit la réponse de l'API Frankfurter (v1 : { date, rates: { USD } } ou v2 : { date, rate }) ; null si elle n'a pas la forme attendue
+function lireTauxFrankfurter(j) {
+  if (!j || typeof j !== "object") return null;
+  const taux = j.rates && typeof j.rates === "object" ? j.rates.USD : j.rate;
+  const date = typeof j.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(j.date) ? j.date : null;
+  return typeof taux === "number" && Number.isFinite(taux) && taux >= 0.01 && taux <= 1000 && date ? { taux: Math.round(taux * 1e6) / 1e6, date } : null;
+}
+// CSV de l'historique : BOM UTF-8, séparateur « ; » (décimale « , ») en français, « , » (décimale « . ») en anglais, lignes en CRLF
+function csvHistorique(historique, lang = "fr") {
+  const en = lang === "en", sep = en ? "," : ";", dec = en ? "." : ",";
+  const entete = en ? ["date", "parcels", "monthly_income_without_boost_usd"] : ["date", "parcelles", "revenu_mensuel_sans_boost_usd"];
+  const lignes = (Array.isArray(historique) ? historique : []).map(p => [String(p.d), String(Math.floor(nombreSur(p.n))), nombreSur(p.m).toFixed(6).replace(".", dec)].join(sep));
+  return "\uFEFF" + [entete.join(sep)].concat(lignes).join("\r\n") + "\r\n";
+}
+// Lignes de l'image « Mon bilan » : o = cases cochées (badges, multiplicateur, jour, mois : oui par défaut ; investi, retire, date : non par défaut).
+// Les euros n'existent que si eurosActifs ; sinon l'argent investi ou retiré est lu en dollars.
+function lignesBilan(e = etat, o = {}, eurosActifs = EUROS_ACTIFS, now = Date.now()) {
+  const b = bilan(e), t = +e.eur || 1.11, badges = +e.badges || 0, monnaie = eurosActifs ? "eur" : "usd";
+  const l = [{ cle: "parcelles", valeur: b.n }];
+  if (o.badges !== false) l.push({ cle: "badges", valeur: bonusBadges(badges), nb: badges });
+  if (o.multiplicateur !== false) l.push({ cle: "multiplicateur", valeur: b.m });
+  if (o.jour !== false) l.push({ cle: "jour", valeur: b.jour, eur: eurosActifs ? b.jour / t : null });
+  if (o.mois !== false) l.push({ cle: "mois", valeur: b.jour * 30, eur: eurosActifs ? b.jour * 30 / t : null });
+  if (o.investi) l.push({ cle: "investi", valeur: +e[eurosActifs ? "investi" : "investiUsd"] || 0, monnaie });
+  if (o.retire) l.push({ cle: "retire", valeur: +e[eurosActifs ? "retire" : "retireUsd"] || 0, monnaie });
+  if (o.date) l.push({ cle: "date", valeur: new Date(now).toISOString() });
+  // Équivalence rigolote : temps pour gagner une pizza à 10 (€ en français, $ en anglais : même repère que le succès « Une pizza par mois »)
+  if (o.pizza !== false && b.jour > 0) l.push({ cle: "pizza", sec: 10 * (eurosActifs ? t : 1) / b.jour * 86400, prix: 10, monnaie });
+  return l;
+}
+
 // Pour les tests Node : tests/run.js charge ce fichier et lit module.exports
-if (typeof module !== "undefined") module.exports = { loyerEstime, tableauDeBord, nombreSur, paysParId, paysParDefaut, validerTableauBoost, paliersDepuisLignes, lignesDepuisPaliers, paliersActifs, nbParcelles, bonusBadges, multiplicateur, loyerBase, parJour, srbJoursBrut, jourMoyen, bilan, cibleParJour, paliersBoost, rendementMoyen, besoinParcelles, copieEtat, copieSimulation, revenuJour, etatApresAchat, prochainPalier, analyserAchats, resumeEtat, comparerSimulation };
+if (typeof module !== "undefined") module.exports = { rappelSauvegardeDu, lireTauxFrankfurter, csvHistorique, lignesBilan, loyerEstime, tableauDeBord, nombreSur, paysParId, paysParDefaut, validerTableauBoost, paliersDepuisLignes, lignesDepuisPaliers, paliersActifs, nbParcelles, bonusBadges, multiplicateur, loyerBase, parJour, srbJoursBrut, jourMoyen, bilan, cibleParJour, paliersBoost, rendementMoyen, besoinParcelles, copieEtat, copieSimulation, revenuJour, etatApresAchat, prochainPalier, analyserAchats, resumeEtat, comparerSimulation };

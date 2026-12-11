@@ -182,3 +182,8 @@ html.noel select{background:#f3ece0}
 /* ===== v5.3.4 : tableau de bord de Mes stats ===== */
 a.tuile-lien{display:block;color:inherit;text-decoration:none}
 a.tuile-lien:hover,a.tuile-lien:focus-visible{box-shadow:0 0 0 2px var(--vert)}
+/* ===== v5.3.5 : rappel de sauvegarde, partage du bilan ===== */
+.rappel{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rappel span{flex:1 1 220px}
+.cases label{display:flex;gap:8px;align-items:center;color:var(--texte);margin:6px 0}
+#partage canvas{display:block;width:100%;max-width:420px;height:auto;margin:12px 0;border-radius:12px;border:1px solid var(--bord)}

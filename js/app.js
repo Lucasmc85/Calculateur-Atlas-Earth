@@ -6,6 +6,7 @@ const DEFAUTS = { n: { commune: 0, rare: 0, epique: 0, legendaire: 0 }, badges: 
   investi: 0, retire: 0, investiUsd: 0, retireUsd: 0, curseur: false, noel: false, argent: false, paysBoost: paysParDefaut(navigator.language, LANG), boostPerso: [], butMontant: 1, butDevise: "usd", butPeriode: "jour",
   loyerActuel: 0, loyerDate: null, loyerRythme: null, objectif: 5, succes: {}, pagesVues: [], jours: [], nbSauvegardes: 0, clics: 0, butChanges: 0, nuit: false,
   historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50,
+  derniereSauvegarde: null, rappelFerme: null, eurDate: null,   // dernière sauvegarde JSON, rappel fermé le…, date du taux EUR/USD récupéré
   schema: 0 };   // schema : version du format des données (0 = jamais migré) ; migrer() le fait monter jusqu’à SCHEMA_ACTUEL
 const cloner = o => JSON.parse(JSON.stringify(o));
 
@@ -73,6 +74,8 @@ const VALIDATEURS = {
     return r.slice(-MAX_POINTS);
   },
   schema: v => nombreBorne(v, 0, 1000, true),
+  derniereSauvegarde: v => v === null ? null : dateIso(v), rappelFerme: v => v === null ? null : dateIso(v),
+  eurDate: v => v === null ? null : (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined),
   srbActif: booleen, srbEvents: v => nombreBorne(v, 0, 100), srbDuree: v => nombreBorne(v, 0, 720), srbHeures: v => nombreBorne(v, 0, 24), srbMult: v => nombreBorne(v, 0, 1000)
 };
 function nettoyerEtat(brut, rapport) {
@@ -94,7 +97,7 @@ function lireStockage(rapport) {
 // SCHEMA_ACTUEL = numéro du format écrit par ce site. Pour changer le format d’une clé, ou en ajouter une qui demande
 // un calcul : monte SCHEMA_ACTUEL de 1 et ajoute l’entrée MIGRATIONS[N] (elle convertit un état du schéma N-1 vers N).
 // Chaque migration doit pouvoir être rejouée sans dégât (un ancien onglet peut réécrire des données sans schéma).
-const SCHEMA_ACTUEL = 3;
+const SCHEMA_ACTUEL = 4;
 const MIGRATIONS = {
   // 1 : sauvegardes d’avant le schéma (v5.1 et v5.2). Les clés manquantes sont déjà ajoutées par migrer() ;
   //     ici, on fige le rythme de revenu d’un loyer saisi sans rythme mémorisé (page Mon compte).
@@ -109,7 +112,9 @@ const MIGRATIONS = {
   },
   // 3 : montants réels en dollars (investiUsd, retireUsd) pour la version anglaise, séparés de investi et retire (en euros,
   //     version française) pour que les montants saisis en euros ne soient jamais lus comme des dollars. Ajoutées à 0 par migrer().
-  3: () => {}
+  3: () => {},
+  // 4 : rappel de sauvegarde (v5.3.5). Une sauvegarde d'avant avec des données ne connaît pas sa dernière sauvegarde : l'horloge du rappel démarre à la migration (pas de rappel immédiat).
+  4: (e, presentes) => { if (presentes.size > 0 && !presentes.has("derniereSauvegarde")) e.derniereSauvegarde = new Date().toISOString(); }
 };
 // Amène l’état e au schéma actuel : ajoute les clés manquantes (valeurs par défaut), puis rejoue les migrations dans l’ordre.
 // « presentes » = clés réellement présentes dans les données d’origine, avant l’ajout des valeurs par défaut
@@ -291,6 +296,7 @@ function initStats() {
   lierPays(resume);
   lierHeures(resume);
   initBord();
+  initPartage();
   enregistrerPoint();
   resume();
 }
@@ -591,6 +597,7 @@ function initEuros() {
       [tr("Avec ") + b.h + tr(" h de boost/jour"), e(moy), e(moy * 60), e(moy * 3600), e(b.jour), e(b.jour * 7), e(b.jour * 30), e(b.jour * 365)]]);
   };
   lierChamp("eur", "eur", afficher);
+  initTaux(afficher);
   afficher();
 }
 
@@ -670,6 +677,7 @@ function graphe(pts) {
 function initEvolution() {
   const afficher = () => {
     const h = etat.historique;
+    $("#btn-csv").disabled = !h.length;
     if (!h.length) {
       $("#graphe").innerHTML = tr("<p class='gris'>Pas encore de point. Va sur « Mes stats » et saisis tes parcelles : le premier point se crée tout seul.</p>");
       $("#resume-evol").innerHTML = ""; $("#liste-points").innerHTML = "";
@@ -694,6 +702,7 @@ function initEvolution() {
     const c = e.target.closest("[data-i]"), p = c ? etat.historique[+c.dataset.i] : null;
     if (p) $("#info-point").innerHTML = "<b>" + dateFr(p.d) + " · " + heureFr(p.d) + "</b> — " + n1(num(p.n)) + tr(" parcelles, ") + usd(num(p.m)) + tr(" par mois");
   });
+  $("#btn-csv").addEventListener("click", () => telecharger("historique-atlas-earth-du-" + datePourNom() + ".csv", new Blob([csvHistorique(etat.historique, LANG)], { type: "text/csv;charset=utf-8" })));
   $("#btn-point").addEventListener("click", () => { enregistrerPoint(true); afficher(); });
   $("#btn-dernier").addEventListener("click", () => { etat.historique.pop(); sauver(); afficher(); });
   $("#btn-vider").addEventListener("click", () => { if (confirm(tr("Effacer tout l’historique ?"))) { etat.historique = []; sauver(); afficher(); } });
@@ -1086,12 +1095,58 @@ function appliquerNoel() {
   majPied();
 }
 
+// ===== Étape 7 : téléchargement, rappel de sauvegarde, taux du jour =====
+function telecharger(nom, blob) {
+  const url = URL.createObjectURL(blob), lien = document.createElement("a");
+  lien.href = url; lien.download = nom;
+  document.body.appendChild(lien); lien.click(); lien.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const datePourNom = () => { const d = new Date(); return zero(d.getDate()) + "-" + zero(d.getMonth() + 1) + "-" + d.getFullYear(); };
+function masquerRappel() { const r = $("#rappel"); if (r) r.remove(); }
+// Bandeau discret et fermable en haut de la page (textes fixes du site, aucune donnée de l'utilisateur)
+function afficherRappel() {
+  masquerRappel();
+  if (!rappelSauvegardeDu()) return;
+  const r = document.createElement("div");
+  r.id = "rappel"; r.className = "info rappel"; r.setAttribute("role", "status");
+  r.innerHTML = "<span>💾 " + tr("Pense à sauvegarder tes données") + "</span><button type='button' id='rappel-sauver'>" + tr("Sauvegarder maintenant") + "</button><button type='button' id='rappel-fermer' aria-label='" + tr("Fermer le rappel") + "'>✕</button>";
+  $("main").insertBefore(r, $("main").firstChild);
+  $("#rappel-sauver").addEventListener("click", exporter);
+  $("#rappel-fermer").addEventListener("click", () => { synchroniser(); etat.rappelFerme = new Date().toISOString(); sauver(); masquerRappel(); });
+}
+// Page Euros : taux du jour, uniquement quand on clique (aucun appel au chargement ; aucune donnée envoyée, simple requête GET)
+function initTaux(apres) {
+  const bouton = $("#btn-taux"), statut = $("#taux-statut"), champ = $("#eur");
+  const montrer = (msg, erreur) => { statut.textContent = msg; statut.className = erreur ? "alerte" : "gris"; };
+  const majStatut = () => montrer(etat.eurDate
+    ? msgBoost("Taux du {0} : 1 € = {1} $ (source : Frankfurter, taux de référence de la Banque centrale européenne).", dateFr(etat.eurDate + "T12:00:00"), fmt(+etat.eur))
+    : tr("Taux saisi à la main (ou valeur de départ). Rien n’est envoyé ni demandé tant que tu ne cliques pas sur le bouton."));
+  champ.addEventListener("input", () => { etat.eurDate = null; sauver(); majStatut(); });
+  bouton.addEventListener("click", async () => {
+    bouton.disabled = true; montrer(tr("Récupération du taux…"));
+    const ctrl = new AbortController(), minuterie = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const rep = await fetch(API_TAUX_EUR, { signal: ctrl.signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!rep.ok) throw new Error("http " + rep.status);
+      const r = lireTauxFrankfurter(await rep.json());
+      if (!r) throw new Error("format");
+      synchroniser(); etat.eur = r.taux; etat.eurDate = r.date; sauver();
+      champ.value = valeurChamp(etat.eur); apres(); majStatut();
+    } catch (e) {
+      montrer(tr("Impossible de récupérer le taux (hors ligne ou service indisponible). Ton taux actuel est conservé : tu peux le saisir à la main."), true);
+    } finally { clearTimeout(minuterie); bouton.disabled = false; }
+  });
+  majStatut();
+}
+
 // ===== Sauvegarde et import =====
 function exporter() {
   const d = new Date(), j = String(d.getDate()).padStart(2, "0"), m = String(d.getMonth() + 1).padStart(2, "0");
   const nom = "sauvegarde-atlas-earth-du-" + j + "-" + m + "-" + d.getFullYear() + ".json";
   synchroniser();
   etat.nbSauvegardes = (etat.nbSauvegardes || 0) + 1;
+  etat.derniereSauvegarde = d.toISOString();
   sauver();
   const copie = Object.assign({}, etat);
   delete copie.menu;
@@ -1103,6 +1158,7 @@ function exporter() {
   lien.click();
   lien.remove();
   setTimeout(() => URL.revokeObjectURL(lien.href), 1000);
+  masquerRappel();
 }
 function importer(texte) {
   try {
@@ -1220,3 +1276,4 @@ initArgent();
 appliquerNoel();
 ({ stats: initStats, revenus: initRevenus, boost: initBoost, badges: initBadges, compte: initCompte, evolution: initEvolution, objectif: initObjectif, achat: initAchat, succes: initSucces, euros: initEuros, infos: initInfos })[page]();
 verifierSucces();
+afficherRappel();

@@ -190,7 +190,7 @@ g("migration", () => {
   const migre = (donnees, courant) => { const rapport = { rejets: 0 }; return { e: run("etatDepuisSauvegarde")(JSON.parse(JSON.stringify(donnees)), courant || COURANT, rapport), rapport }; };
   const defauts = run("DEFAUTS"), SCHEMA = run("SCHEMA_ACTUEL");
 
-  test("le schéma actuel est 3 (à monter à chaque nouvelle migration)", () => egal(SCHEMA, 3));
+  test("le schéma actuel est 4 (à monter à chaque nouvelle migration)", () => egal(SCHEMA, 4));
   test("une sauvegarde sans schema arrive au schéma actuel", () => egal(migre(SAUVEGARDE_V51).e.schema, SCHEMA));
   test("rien n'est perdu : parcelles, badges, historique, succès, retraits…", () => {
     const { e, rapport } = migre(SAUVEGARDE_V51);
@@ -239,16 +239,16 @@ g("migration", () => {
   });
 });
 g("chargement depuis le stockage", () => {
-  test("nouveau visiteur : état au schéma actuel", () => egal(charger().run("etat.schema"), 3));
+  test("nouveau visiteur : état au schéma actuel", () => egal(charger().run("etat.schema"), 4));
   test("données d'avant le schéma dans le stockage : migrées au chargement, sans perte", () => {
     const s = charger(JSON.stringify(SAUVEGARDE_V51));
-    egal(s.run("etat.schema"), 3); egal(s.run("etat.badges"), 35); egal(s.run("etat.n.commune"), 120); egal(s.run("etat.historique.length"), 2);
+    egal(s.run("etat.schema"), 4); egal(s.run("etat.badges"), 35); egal(s.run("etat.n.commune"), 120); egal(s.run("etat.historique.length"), 2);
   });
   test("le schéma est écrit au premier sauver()", () => {
     const s = charger(JSON.stringify(SAUVEGARDE_V51));
     egal(JSON.parse(s.mem["ae-calc"]).schema, undefined, "avant");
     s.run("sauver()");
-    egal(JSON.parse(s.mem["ae-calc"]).schema, 3, "après");
+    egal(JSON.parse(s.mem["ae-calc"]).schema, 4, "après");
     egal(JSON.parse(s.mem["ae-calc"]).badges, 35);
   });
 });
@@ -473,7 +473,7 @@ g("investiUsd / retireUsd : état, migration, langue", () => {
   const defauts = run("DEFAUTS"), importe = d => run("etatDepuisSauvegarde")(JSON.parse(JSON.stringify(Object.assign({ n: { commune: 5 } }, d))), { lang: "fr", menu: null }, { rejets: 0 });
   test("valeurs par défaut à 0", () => { egal(defauts.investiUsd, 0); egal(defauts.retireUsd, 0); });
   test("une sauvegarde v5.1 reçoit investiUsd et retireUsd à 0, sans toucher à investi, retire, eur", () => {
-    const e = importe(SAUVEGARDE_V51); egal(e.investiUsd, 0); egal(e.retireUsd, 0); egal(e.investi, 50); egal(e.retire, 20); egal(e.eur, 1.08); egal(e.schema, 3);
+    const e = importe(SAUVEGARDE_V51); egal(e.investiUsd, 0); egal(e.retireUsd, 0); egal(e.investi, 50); egal(e.retire, 20); egal(e.eur, 1.08); egal(e.schema, 4);
   });
   test("les montants en dollars importés sont gardés, ceux en euros aussi, séparément", () => { const e = importe({ investi: 10, retire: 30, investiUsd: 7, retireUsd: 9 }); egal(e.investi, 10); egal(e.retire, 30); egal(e.investiUsd, 7); egal(e.retireUsd, 9); });
   test("même nettoyage que le reste : texte refusé, négatifs et absurdes bornés", () => {
@@ -634,6 +634,7 @@ g("simulateur", () => {
 });
 
 require("./bord.js")({ g, test, egal, proche, charger, compte, calc });
+require("./donnees.js")({ g, test, egal, proche, profond, charger, compte, calc, run });
 
 console.log((nbKo ? "✗ " : "✓ ") + nbOk + " test(s) réussi(s)" + (nbKo ? ", " + nbKo + " en échec" : ""));
 process.exit(nbKo ? 1 : 0);

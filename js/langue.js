@@ -339,7 +339,7 @@ const EN = {
 "Multiplicateur automatique selon mon nombre de parcelles (tableau Boost vidéo)": "Automatic multiplier based on my number of parcels (Video boost table)",
 "🎬 Multiplicateurs du boost vidéo": "🎬 Video boost multipliers",
 "Estimation : les Super Rent Boost ne sont inclus que si tu coches l’option ci-dessus ; les gains annexes (pubs, bonus) ne sont jamais inclus.": "Estimate: Super Rent Boosts are only included if you tick the option above; side earnings (ads, bonuses) are never included.",
-"Données vérifiées le 2 décembre 2026 dans le centre d’aide officiel d’Atlas Earth (taux par rareté, badges, boosts). Les paliers de badges viennent aussi d’un site de joueur. Boost vidéo : les tableaux de la France et des États-Unis sont vérifiés dans le centre d’aide ; ceux des 18 autres pays sont des données communautaires, à confirmer dans l’app (la Corée du Sud n’est pas dans la liste officielle consultée). Chaque pays garde son tableau quelle que soit la langue du site (réglage « Pays du boost »), et « Mon tableau » permet de saisir le sien. Prix d’une parcelle (100 AB) : article de presse spécialisé, modifiable sur la page Mon compte ; amélioration Légendaire (2 500 AB) : aide officielle. Taux de change : environ 1,11 $ pour 1 € mi-novembre 2026, modifiable sur la page Euros. Site non officiel : les taux peuvent changer, vérifie toujours dans l’app.": "Data checked on 2 December 2026 in the official Atlas Earth help center (rates by rarity, badges, boosts). Badge tiers also come from a player site. Video boost: the France and United States tables are verified in the help center; those of the 18 other countries are community data, to confirm in the app (South Korea is not in the official list consulted). Each country keeps its table whatever the site language (“Boost country” setting), and “My table” lets you enter your own. Parcel price (100 AB): specialist press article, editable on the My account page; Legendary upgrade (2,500 AB): official help. Unofficial site: rates may change, always check in the app.",
+"Données vérifiées le 2 décembre 2026 dans le centre d’aide officiel d’Atlas Earth (taux par rareté, badges, boosts). Les paliers de badges viennent aussi d’un site de joueur. Boost vidéo : les tableaux de la France et des États-Unis sont vérifiés dans le centre d’aide ; ceux des 18 autres pays sont des données communautaires, à confirmer dans l’app (la Corée du Sud n’est pas dans la liste officielle consultée). Chaque pays garde son tableau quelle que soit la langue du site (réglage « Pays du boost »), et « Mon tableau » permet de saisir le sien. Prix d’une parcelle (100 AB) : article de presse spécialisé, modifiable sur la page Mon compte ; amélioration Légendaire (2 500 AB) : aide officielle. Taux de change : valeur de départ d’environ 1,11 $ pour 1 € (mi-novembre 2026) ; sur la page Euros, le bouton « Récupérer le taux du jour » interroge l’API publique Frankfurter (taux de référence de la Banque centrale européenne), seulement quand tu cliques et sans envoyer aucune de tes données. Site non officiel : les taux peuvent changer, vérifie toujours dans l’app.": "Data checked on 2 December 2026 in the official Atlas Earth help center (rates by rarity, badges, boosts). Badge tiers also come from a player site. Video boost: the France and United States tables are verified in the help center; those of the 18 other countries are community data, to confirm in the app (South Korea is not in the official list consulted). Each country keeps its table whatever the site language (“Boost country” setting), and “My table” lets you enter your own. Parcel price (100 AB): specialist press article, editable on the My account page; Legendary upgrade (2,500 AB): official help. Unofficial site: rates may change, always check in the app.",
 "</span><span>💾 Données dans ton navigateur</span><span>⚠️ Non officiel</span></div>": "</span><span>💾 Data stored in your browser</span><span>⚠️ Unofficial</span></div>",
 "Réglages et options": "Settings and options",
 "Pays du boost": "Boost country",
@@ -458,6 +458,44 @@ Object.assign(EN, {
  "{0} parcelle(s) de plus : ×{1} (au lieu de ×{2})": "{0} more parcel(s): ×{1} (instead of ×{2})",
  "⚠️ Le passage fait baisser ton revenu de {0} par jour.": "⚠️ Reaching it lowers your income by {0} per day.",
  "Les pubs regardées pendant un event prolongent le boost. Le Super Rent Boost ne s’applique que dans le pays où le compte a été créé.": "Ads watched during an event extend the boost. The Super Rent Boost only applies in the country where the account was created."
+});
+
+Object.assign(EN, {
+ "📄 Exporter en CSV": "📄 Export as CSV",
+ "Pense à sauvegarder tes données": "Remember to back up your data",
+ "Sauvegarder maintenant": "Back up now",
+ "Fermer le rappel": "Close reminder",
+ "🖼️ Mon bilan en image": "🖼️ My report as an image",
+ "📤 Partager mon bilan": "📤 Share my report",
+ "Choisis ce qui apparaît sur l’image. Par défaut, ni l’argent investi ou retiré, ni la date n’y figurent.": "Choose what appears on the image. By default, neither money invested or withdrawn nor the date is shown.",
+ "Bonus de badges": "Badge bonus",
+ "Multiplicateur de boost": "Boost multiplier",
+ "Revenu par jour": "Income per day",
+ "Revenu par mois": "Income per month",
+ "Argent investi": "Money invested",
+ "Argent retiré": "Money withdrawn",
+ "Date du bilan": "Date of the report",
+ "Aperçu de ton bilan": "Preview of your report",
+ "⬇️ Télécharger l’image": "⬇️ Download image",
+ "📲 Partager": "📲 Share",
+ "Mon bilan Atlas Earth": "My Atlas Earth report",
+ "Investi": "Invested",
+ "Retiré": "Withdrawn",
+ "Non officiel · non affilié à Atlas Reality": "Unofficial · not affiliated with Atlas Reality"
+});
+
+Object.assign(EN, {
+ "Comparaison rigolote (une pizza)": "Fun comparison (a pizza)",
+ "Je gagne": "I earn",
+ "par jour": "per day",
+ "par mois": "per month",
+ "Boost": "Boost",
+ "🎁 Chaque jour, je reçois": "🎁 Every day I receive",
+ "🎁 Chaque mois, je reçois": "🎁 Every month I receive",
+ "Mon bilan de Noël": "My Christmas report",
+ "Ce que le Père Noël des loyers m’a apporté": "What the rent Santa brought me",
+ "Joyeux Noël ! 🎄": "Merry Christmas! 🎄",
+ "🍕 Une pizza ({0}) en ≈ {1}": "🍕 A pizza ({0}) in ≈ {1}"
 });
 
 const tr = s => (LANG === "en" && Object.prototype.hasOwnProperty.call(EN, s)) ? EN[s] : s;

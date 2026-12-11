@@ -11,7 +11,10 @@ const NOMS = { commune: tr("⚪ Communes"), rare: tr("🔵 Rares"), epique: tr("
 // Paliers de badges : [à partir de X badges, bonus de loyer]
 const PALIERS_BADGES = [[1, 0.05], [11, 0.10], [31, 0.15], [61, 0.20], [101, 0.25]];
 
-const VERSION = "5.3.4";
+const VERSION = "5.3.6";
+
+// API publique et gratuite (sans clé) du taux EUR/USD : Frankfurter, taux de référence de la Banque centrale européenne. Appelée seulement au clic sur la page Euros (français).
+const API_TAUX_EUR = "https://api.frankfurter.dev/v1/latest?from=EUR&to=USD";
 
 // Boost vidéo, groupe « eu » (France, Allemagne, Pays-Bas, Espagne, Italie) : [de X parcelles, à Y parcelles (null = sans limite), multiplicateur, taille du palier]
 const PALIERS_BOOST_FR = [
