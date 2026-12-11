@@ -1,56 +1,46 @@
-# 🌍 Calculateur Atlas Earth
+# Tests du calculateur
 
-Calculateur gratuit et **non officiel** pour l'app **Atlas Earth** : revenus de tes parcelles, badges, boosts, objectifs et bénéfices, avec les chiffres adaptés à la **France** 🇫🇷.
+Aucune dépendance : il suffit d'avoir [Node.js](https://nodejs.org) (version 18 ou plus récente).
 
-### 👉 [Ouvrir le site](https://lucasmc85.github.io/Calculateur-Atlas-Earth/)
+## Lancer les tests
 
-## ✨ Fonctionnalités
+Depuis le dossier du site :
 
-- 💰 **Revenus** par seconde, minute, heure, jour, semaine, mois et an (jusqu'à 24 h de boost par jour)
-- ⚡ **Super Rent Boost** : scénarios pour les events rares
-- 🎯 **Objectif revenu** : « je veux 1 $ par jour, que me faut-il ? »
-- 🎬 **Boost vidéo** : multiplicateurs selon le nombre de parcelles
-- 🏅 **Badges** : bonus de loyer et prochain palier
-- 🧾 **Mon compte** : Atlas Bucks dépensés, argent investi et retiré, bénéfice, objectif de retrait
-- 📈 **Évolution** : graphique qui se complète à chaque changement
-- 💶 **Euros** : récapitulatif converti, taux modifiable
-- 🏆 **Succès** : 32 trophées à débloquer
-- 🎄 Mode Noël, 🌍 curseur Atlas, 💸 fond animé
-- 💾 Sauvegarde et import de tes données
-
-## 📸 Captures d'écran
-
-<!-- Ajoute tes captures ici : glisse une image dans cette zone de texte, GitHub écrit le lien tout seul -->
-
-## 🔒 Données personnelles
-
-Tes données restent **dans ton navigateur** : rien n'est envoyé sur un serveur. Utilise 💾 pour sauvegarder et 📂 pour importer (changement d'appareil, données effacées).
-
-## 🛠️ Utiliser le projet en local
-
-1. Télécharge le dépôt (**Code → Download ZIP**) et dézippe-le.
-2. Ouvre `index.html` dans ton navigateur. Aucune installation n'est nécessaire.
-
-## 📁 Structure
-
-```text
-index.html, revenus.html, objectif.html, evolution.html,
-boost-video.html, badges.html, compte.html, euros.html,
-succes.html, infos.html     → les pages du site
-css/style.css               → le style
-js/data.js                  → les données du jeu (taux, paliers, coûts)
-js/succes.js                → les succès
-js/app.js                   → le fonctionnement du site
+```
+npm test
 ```
 
-## 🔧 Mettre à jour les données du jeu
+ou, sans npm :
 
-Si Atlas Earth change ses taux ou ses paliers de boost, modifie le fichier `js/data.js`.
+```
+node tests/run.js
+```
 
-## 📚 En savoir plus
+Le script affiche `✓ N test(s) réussi(s)` (code de sortie 0) ou la liste des tests en échec (code de sortie 1).
 
-Consulte le [wiki](https://github.com/Lucasmc85/Calculateur-Atlas-Earth/wiki) : guide d'utilisation, historique des versions, questions fréquentes.
+## Ce qui est testé
 
-## ⚠️ Avertissement
+- `js/calcul.js` : badges (aux seuils), multiplicateur de boost (aux bornes des tableaux France et États-Unis),
+  `parJour` / `jourMoyen` avec et sans Super Rent Boost, `bilan`, `besoinParcelles` (cas simple, palier de boost
+  qui fait retomber le revenu, compte vide, objectif impossible).
+- `tests/references-v5.2.json` : résultats de comptes d'exemple calculés avec le code de la v5.2, avant le
+  déplacement des formules dans `calcul.js`. Ils garantissent que les formules n'ont pas bougé.
+- Migration des données (`migrer()` dans `js/app.js`) : une sauvegarde d'avant le schéma est migrée sans perte,
+  la migration est rejouable, les valeurs invalides sont ignorées.
 
-Projet de fan, non affilié à Atlas Reality. Les chiffres viennent du centre d'aide officiel et de sites de joueurs : ce sont des **estimations**, à comparer avec ton app.
+Le test charge les vrais fichiers du site dans un contexte Node isolé : `langue.js`, `data.js`, `succes.js`, `calcul.js`
+en entier, et `app.js` jusqu'à la ligne « FIN DE L'ÉTAT » (la partie sans DOM). Ne mets donc rien qui touche
+au DOM avant cette ligne dans `app.js`.
+
+## Ajouter un test
+
+Dans `tests/run.js`, ajoute un `test("nom", () => { … })` dans un groupe `g("…", () => { … })` avec `egal(obtenu, attendu)`,
+`proche(…)` (nombres à virgule) ou `profond(…)` (objets). Pour tester une fonction avec un autre état, passe-le en argument :
+`calc.bilan(compte({ commune: 500 }))`.
+
+Quand tu ajoutes une migration (`MIGRATIONS[N]` et `SCHEMA_ACTUEL` dans `app.js`), mets à jour le test
+« le schéma actuel est … » et ajoute un test qui migre une ancienne sauvegarde.
+
+## Changer de version
+
+`node tools/version.js 5.3.1` met à jour `VERSION` dans `js/data.js` et tous les `?v=` des pages HTML.

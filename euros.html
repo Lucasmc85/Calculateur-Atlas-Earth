@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Euros – Calculateur Atlas Earth</title>
-<script src="js/langue.js?v=5.3.4"></script>
+<script src="js/langue.js?v=5.3.6"></script>
 <script>
 // Les euros n'existent qu'en français : en anglais cette page n'existe pas, on repart tout de suite vers Mes stats (avant tout affichage)
 if (!EUROS_ACTIFS) { document.documentElement.style.display = "none"; location.replace("index.html"); }
 </script>
-<link rel="stylesheet" href="css/style.css?v=5.3.4">
+<link rel="stylesheet" href="css/style.css?v=5.3.6">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌍</text></svg>">
 </head>
 <body data-page="euros">
@@ -21,7 +21,9 @@ if (!EUROS_ACTIFS) { document.documentElement.style.display = "none"; location.r
   <h2>💶 Mon compte en euros</h2>
   <label for="eur">Taux de change : 1 € = … $</label>
   <input type="number" id="eur" min="0" step="any">
-  <p class="gris">Environ 1,11 $ mi-novembre 2026. Modifie-le pour avoir le taux du jour.</p>
+  <p class="gris">Valeur de départ : environ 1,11 $ (mi-novembre 2026). Saisis le taux toi-même, ou clique sur le bouton pour récupérer celui du jour.</p>
+  <p><button type="button" id="btn-taux">🌐 Récupérer le taux du jour</button></p>
+  <p class="gris" id="taux-statut" role="status" aria-live="polite"></p>
 </div>
 <div class="grille espace" id="gros"></div>
 <div class="grille espace" id="autres"></div>
@@ -31,7 +33,7 @@ if (!EUROS_ACTIFS) { document.documentElement.style.display = "none"; location.r
 </div>
 <script>
 // (langue.js est déjà chargé plus haut) ; en anglais on ne charge rien d'autre : la page est remplacée par index.html
-if (EUROS_ACTIFS) document.write('<script src="js/data.js?v=5.3.4"><\/script><script src="js/succes.js?v=5.3.4"><\/script><script src="js/calcul.js?v=5.3.4"><\/script><script src="js/app.js?v=5.3.4"><\/script>');
+if (EUROS_ACTIFS) document.write('<script src="js/data.js?v=5.3.6"><\/script><script src="js/succes.js?v=5.3.6"><\/script><script src="js/calcul.js?v=5.3.6"><\/script><script src="js/app.js?v=5.3.6"><\/script>');
 </script>
 </body>
 </html>
