@@ -32,6 +32,10 @@ Le test charge les vrais fichiers du site dans un contexte Node isolé : `langue
 en entier, et `app.js` jusqu'à la ligne « FIN DE L'ÉTAT » (la partie sans DOM). Ne mets donc rien qui touche
 au DOM avant cette ligne dans `app.js`.
 
+- `tests/etape8.js` : thème sombre (3 états), bandeau de Noël (1–26 décembre, heure locale, jamais activé tout seul), rappel de retrait (une fois par objectif, réarmé si l'objectif ou le loyer change), validateurs des nouvelles clés, import (thème et rappel restent ceux de l'appareil), traductions EN.
+
+- `tests/etape9.js` : FAQ (gabarits sans aucun chiffre, tous les nombres rendus en FR et EN se déduisent de `data.js`, `faq.html` sans chiffre), date des données (`DATE_DONNEES`, `VERSION_DONNEES`), détecteur de changement de données et sa migration (schéma 5).
+
 ## Ajouter un test
 
 Dans `tests/run.js`, ajoute un `test("nom", () => { … })` dans un groupe `g("…", () => { … })` avec `egal(obtenu, attendu)`,

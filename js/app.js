@@ -7,6 +7,8 @@ const DEFAUTS = { n: { commune: 0, rare: 0, epique: 0, legendaire: 0 }, badges: 
   loyerActuel: 0, loyerDate: null, loyerRythme: null, objectif: 5, succes: {}, pagesVues: [], jours: [], nbSauvegardes: 0, clics: 0, butChanges: 0, nuit: false,
   historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50,
   derniereSauvegarde: null, rappelFerme: null, eurDate: null,   // dernière sauvegarde JSON, rappel fermé le…, date du taux EUR/USD récupéré
+  versionDonnees: "",   // version des données du jeu vue à la dernière visite (VERSION_DONNEES) ; vide = jamais mémorisée
+  theme: "auto", noelPropose: 0, rappelRetrait: false, rappelFait: "",   // thème (auto / clair / sombre), année où le bandeau Noël a reçu une réponse, rappel de retrait activé, signature de l’objectif déjà notifié
   schema: 0 };   // schema : version du format des données (0 = jamais migré) ; migrer() le fait monter jusqu’à SCHEMA_ACTUEL
 const cloner = o => JSON.parse(JSON.stringify(o));
 
@@ -76,6 +78,8 @@ const VALIDATEURS = {
   schema: v => nombreBorne(v, 0, 1000, true),
   derniereSauvegarde: v => v === null ? null : dateIso(v), rappelFerme: v => v === null ? null : dateIso(v),
   eurDate: v => v === null ? null : (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined),
+  versionDonnees: v => typeof v === "string" && /^[0-9A-Za-z._-]{0,40}$/.test(v) ? v : undefined,
+  theme: choix(["auto", "clair", "sombre"]), noelPropose: v => nombreBorne(v, 0, 9999, true), rappelRetrait: booleen, rappelFait: v => typeof v === "string" && v.length <= 80 ? v : undefined,
   srbActif: booleen, srbEvents: v => nombreBorne(v, 0, 100), srbDuree: v => nombreBorne(v, 0, 720), srbHeures: v => nombreBorne(v, 0, 24), srbMult: v => nombreBorne(v, 0, 1000)
 };
 function nettoyerEtat(brut, rapport) {
@@ -97,7 +101,7 @@ function lireStockage(rapport) {
 // SCHEMA_ACTUEL = numéro du format écrit par ce site. Pour changer le format d’une clé, ou en ajouter une qui demande
 // un calcul : monte SCHEMA_ACTUEL de 1 et ajoute l’entrée MIGRATIONS[N] (elle convertit un état du schéma N-1 vers N).
 // Chaque migration doit pouvoir être rejouée sans dégât (un ancien onglet peut réécrire des données sans schéma).
-const SCHEMA_ACTUEL = 4;
+const SCHEMA_ACTUEL = 5;
 const MIGRATIONS = {
   // 1 : sauvegardes d’avant le schéma (v5.1 et v5.2). Les clés manquantes sont déjà ajoutées par migrer() ;
   //     ici, on fige le rythme de revenu d’un loyer saisi sans rythme mémorisé (page Mon compte).
@@ -114,7 +118,9 @@ const MIGRATIONS = {
   //     version française) pour que les montants saisis en euros ne soient jamais lus comme des dollars. Ajoutées à 0 par migrer().
   3: () => {},
   // 4 : rappel de sauvegarde (v5.3.5). Une sauvegarde d'avant avec des données ne connaît pas sa dernière sauvegarde : l'horloge du rappel démarre à la migration (pas de rappel immédiat).
-  4: (e, presentes) => { if (presentes.size > 0 && !presentes.has("derniereSauvegarde")) e.derniereSauvegarde = new Date().toISOString(); }
+  4: (e, presentes) => { if (presentes.size > 0 && !presentes.has("derniereSauvegarde")) e.derniereSauvegarde = new Date().toISOString(); },
+  // 5 : détecteur de changement de données (v5.5). Une sauvegarde d’avant n’a pas de version des données mémorisée : on part de la version courante (pas de bandeau à la mise à jour du site).
+  5: (e, presentes) => { if (presentes.size > 0 && !presentes.has("versionDonnees")) e.versionDonnees = VERSION_DONNEES; }
 };
 // Amène l’état e au schéma actuel : ajoute les clés manquantes (valeurs par défaut), puis rejoue les migrations dans l’ordre.
 // « presentes » = clés réellement présentes dans les données d’origine, avant l’ajout des valeurs par défaut
@@ -134,6 +140,7 @@ function migrer(e, presentes = new Set(Object.keys(e))) {
 function etatDepuisSauvegarde(donnees, courant, rapport) {
   const neuf = migrer(nettoyerEtat(donnees, rapport));   // migrer() ajoute les défauts ; la langue de la sauvegarde sert à retrouver son ancien tableau de boost
   neuf.lang = courant.lang; neuf.menu = courant.menu;
+  for (const k of ["theme", "rappelRetrait", "rappelFait"]) if (courant[k] !== undefined) neuf[k] = courant[k];   // réglages propres à l’appareil (thème, permission de notification)
   return neuf;
 }
 
@@ -477,6 +484,7 @@ function initBadges() {
 
 // ===== Page : Infos =====
 function initInfos() {
+  $("#date-donnees").textContent = msgBoost("Données vérifiées le {0} dans le centre d’aide officiel d’Atlas Earth (taux par rareté, badges, boosts).", dateFr(DATE_DONNEES));
   $("#taux").innerHTML = Object.keys(TAUX).map(k =>
     "<tr><td>" + NOMS[k] + "</td><td>" + dollarTxt(TAUX[k].toLocaleString(loc(), { minimumFractionDigits: 10, maximumFractionDigits: 10 })) + "</td><td>" + usd(TAUX[k] * 86400) + "</td><td>" + usd(TAUX[k] * 31536000) + "</td></tr>").join("");
 }
@@ -579,6 +587,7 @@ function initCompte() {
   });
   afficherObj();
   setInterval(afficherObj, 1000);
+  initRappelRetrait();
 }
 
 // ===== Page : Euros =====
@@ -647,7 +656,7 @@ function graphe(pts) {
   let s = "<svg viewBox='0 0 " + W + " " + H + tr("' style='width:100%;height:auto' role='img' aria-label='Évolution des parcelles et du revenu mensuel'>");
   for (let k = 0; k <= 4; k++) {
     const y = haut + Hc - Hc * k / 4;
-    s += "<line x1='" + g + "' x2='" + (W - d) + "' y1='" + y + "' y2='" + y + "' stroke='#c6dacb'/>" +
+    s += "<line x1='" + g + "' x2='" + (W - d) + "' y1='" + y + "' y2='" + y + "' style='stroke:var(--bord)'/>" +
       "<text x='" + (g - 6) + "' y='" + (y + 4) + "' font-size='11' text-anchor='end' fill='#2f9e62'>" + dollarTxt((maxM * k / 4).toLocaleString(loc(), { maximumFractionDigits: 2 })) + "</text>" +
       "<text x='" + (W - d + 6) + "' y='" + (y + 4) + "' font-size='11' fill='#1c6fb0'>" + Math.round(maxN * k / 4) + "</text>";
   }
@@ -656,8 +665,8 @@ function graphe(pts) {
   s += "<polyline points='" + ligne(p => yM(p.m)) + "' fill='none' stroke='#2f9e62' stroke-width='3'/>";
   pts.forEach((p, i) => {
     const info = dateFr(p.d) + tr(" : ") + num(p.n) + tr(" parcelles, ") + usd(num(p.m)) + tr(" par mois");
-    s += "<circle cx='" + x(i) + "' cy='" + yM(p.m) + "' r='5' fill='#2f9e62' stroke='#f4f7ef' stroke-width='2'><title>" + info + "</title></circle>" +
-      "<circle cx='" + x(i) + "' cy='" + yN(p.n) + "' r='4' fill='#1c6fb0' stroke='#f4f7ef' stroke-width='1.5'><title>" + info + "</title></circle>";
+    s += "<circle cx='" + x(i) + "' cy='" + yM(p.m) + "' r='5' fill='#2f9e62' style='stroke:var(--carte)' stroke-width='2'><title>" + info + "</title></circle>" +
+      "<circle cx='" + x(i) + "' cy='" + yN(p.n) + "' r='4' fill='#1c6fb0' style='stroke:var(--carte)' stroke-width='1.5'><title>" + info + "</title></circle>";
   });
   pts.forEach((p, i) => {          // zones de toucher plus grandes (invisibles) : un clic ou un tap affiche le détail sous le graphique
     s += "<circle cx='" + x(i) + "' cy='" + yM(p.m) + "' r='13' fill='transparent' data-i='" + i + "' style='cursor:pointer'></circle>" +
@@ -666,7 +675,7 @@ function graphe(pts) {
   const pas = Math.max(1, Math.ceil(pts.length / 6));
   pts.forEach((p, i) => {
     if (i % pas === 0 || i === pts.length - 1)
-      s += "<text x='" + x(i) + "' y='" + (H - bas + 18) + "' font-size='11' text-anchor='middle' fill='#5d6e64'>" + dateCourte(p.d) + "</text>";
+      s += "<text x='" + x(i) + "' y='" + (H - bas + 18) + "' font-size='11' text-anchor='middle' style='fill:var(--gris)'>" + dateCourte(p.d) + "</text>";
   });
   s += "<text x='" + g + tr("' y='16' font-size='12' fill='#2f9e62' font-weight='600'>● Revenu mensuel sans boost ($)</text>") +
        "<text x='" + (g + 260) + tr("' y='16' font-size='12' fill='#1c6fb0' font-weight='600'>● Parcelles</text></svg>");
@@ -1002,7 +1011,7 @@ function majFond() {
 }
 
 // ===== Mode Noël =====
-const NOEL_EMOJIS = { stats: "🎅", revenus: "🎁", objectif: "🌟", achat: "🛷", evolution: "⛄", boost: "🔔", badges: "⭐", compte: "🧦", succes: "🏆", euros: "💶", infos: "📜" };
+const NOEL_EMOJIS = { stats: "🎅", revenus: "🎁", objectif: "🌟", achat: "🛷", evolution: "⛄", boost: "🔔", badges: "⭐", compte: "🧦", succes: "🏆", euros: "💶", faq: "🦌", infos: "📜" };
 
 function construireNav() {
   $("#nav").innerHTML = LIENS.map(l => {
@@ -1016,11 +1025,11 @@ function majPied() {
   p.innerHTML = etat.noel
     ? tr("<div class='pied-logo'>🎄</div><div class='pied-titre'>Joyeux Noël !</div>") +
       tr("<div class='pied-texte'>Que tes loyers tombent aussi dru que les flocons ❄️</div>") +
-      tr("<div class='pastilles'><span>🎁 Mode Noël</span><span>✨ v") + VERSION + "</span><span>📍 " + nomPays() + tr("</span><span>💾 Données dans ton navigateur</span><span>⚠️ Non officiel</span></div>") +
+      tr("<div class='pastilles'><span>🎁 Mode Noël</span><span>✨ v") + VERSION + "</span><span>📍 " + nomPays() + "</span><span>📅 " + msgBoost("Taux vérifiés le {0}", dateFr(DATE_DONNEES)) + tr("</span><span>💾 Données dans ton navigateur</span><span>⚠️ Non officiel</span></div>") +
       tr("<div class='pied-signature'>Fait avec ❤️💚 pour les propriétaires virtuels</div>")
     : tr("<div class='pied-logo'>🌍</div><div class='pied-titre'>Calculateur Atlas Earth</div>") +
       tr("<div class='pied-texte'>Suis ton empire de parcelles, ton loyer et tes boosts, seconde après seconde.</div>") +
-      "<div class='pastilles'><span>✨ v" + VERSION + "</span><span>📍 " + nomPays() + tr("</span><span>💾 Données dans ton navigateur</span><span>⚠️ Non officiel</span></div>") +
+      "<div class='pastilles'><span>✨ v" + VERSION + "</span><span>📍 " + nomPays() + "</span><span>📅 " + msgBoost("Taux vérifiés le {0}", dateFr(DATE_DONNEES)) + tr("</span><span>💾 Données dans ton navigateur</span><span>⚠️ Non officiel</span></div>") +
       tr("<div class='pied-signature'>Fait avec 💚 pour les propriétaires virtuels</div>");
 }
 
@@ -1093,6 +1102,121 @@ function appliquerNoel() {
   if (ic) ic.href = "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>" + (etat.noel ? "🎄" : "🌍") + "</text></svg>";
   construireNav();
   majPied();
+}
+
+// ===== Étape 9 : FAQ, « d’où vient ce chiffre ? », bandeau de changement de données =====
+// FAQ : le contenu (js/faq.js, sans aucun chiffre écrit en dur) est construit ici ; tous les textes viennent du site, jamais de l’utilisateur.
+function initFaq() {
+  const entrees = faqEntrees();
+  $("#faq-contenu").innerHTML = "<div class='carte faq'><p class='gris'>" + tr("Définitions courtes des mots du jeu. Les chiffres viennent des données du calculateur (page Infos) et peuvent changer : vérifie toujours dans l’app.") + "</p><dl>" +
+    entrees.map(f => "<dt id='faq-" + f.id + "'>" + f.titre + "</dt><dd><p>" + f.texte + "</p>" + (f.liste.length ? "<ul>" + f.liste.map(x => "<li>" + x + "</li>").join("") + "</ul>" : "") + (f.suite ? "<p>" + f.suite + "</p>" : "") + "</dd>").join("") +
+    "</dl></div><div class='carte'><h2>" + tr("📚 Pour aller plus loin") + "</h2><ul><li><a href='infos.html'>" + tr("Sources et date de vérification des données (page Infos)") + "</a></li><li><a href='" + URL_AIDE + "' target='_blank' rel='noopener'>" + tr("Centre d’aide Atlas Earth") + "</a></li></ul></div>";
+}
+// « D’où vient ce chiffre ? » : une infobulle accessible (bouton ⓘ au clavier et au toucher) à côté du titre des cartes de résultat principales, avec la formule en une phrase.
+const n2 = v => v.toLocaleString(loc(), { maximumFractionDigits: 2 });
+function aidesDeLaPage() {
+  return ({
+    revenus: [["#t-base", "Loyer de base par seconde = somme, pour chaque rareté, du nombre de parcelles × son taux (page Infos), puis × (1 + le bonus de tes badges). Avec h heures de boost par jour : (24 − h) heures au loyer de base et h heures au loyer × le multiplicateur de ton palier."]],
+    objectif: [["#but-equiv", "Ton objectif est converti en dollars par jour, puis on cherche le plus petit nombre de parcelles qui le rapporte avec ton mélange de raretés, tes badges, tes heures de boost et le multiplicateur de chaque palier du pays choisi."]],
+    compte: [["#valeur", "Atlas Bucks investis = (parcelles − gratuites) × prix d’une parcelle + (badges − gratuits) × {0} AB + améliorations Légendaire × {1} AB. Valeur au loyer converti : {2} $ par AB ; valeur d’achat : environ {3} $ par AB.", n2(COUT_BADGE), n2(COUT_LEGENDAIRE), n2(AB_USD_BAS), n2(AB_USD_HAUT)],
+      ["#obj-resultat", "Loyer estimé = loyer saisi + revenu par seconde (figé au moment de la saisie) × secondes écoulées depuis. Le temps restant = ce qu’il reste à gagner ÷ ton revenu par seconde actuel."]],
+    euros: [["#eur", "Chaque montant en dollars est divisé par le taux de change saisi (1 € = … $). La valeur du compte compte les Atlas Bucks investis au prix d’achat d’environ {0} $ l’unité.", n2(AB_USD_HAUT)]],
+    achat: [["#achat-budget", "Chaque achat est simulé sur une copie de ton compte : gain par jour = revenu après − revenu avant (boost et badges compris). Le classement trie par gain par jour pour 100 AB dépensés ; le remboursement = coût converti à environ {0} $ par AB ÷ gain par jour.", n2(AB_USD_HAUT)]]
+  })[page] || [];
+}
+function initAides() {
+  aidesDeLaPage().forEach(([sel, cle, ...v], i) => {
+    const cible = $(sel), carte = cible && cible.closest(".carte"), titre = carte && carte.querySelector("h2");
+    if (!titre) return;
+    const id = "aide-" + page + "-" + i, nom = tr("D’où vient ce chiffre ?");
+    titre.insertAdjacentHTML("beforeend", "<button type='button' class='aide' aria-expanded='false' aria-controls='" + id + "' aria-label='" + nom + "' title='" + nom + "'>ⓘ</button>");
+    titre.insertAdjacentHTML("afterend", "<p class='aide-texte' id='" + id + "' hidden>" + msgBoost(cle, ...v) + "</p>");
+  });
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest(".aide");
+  if (!b) return;
+  const t = document.getElementById(b.getAttribute("aria-controls")), ouvrir = t.hidden;
+  t.hidden = !ouvrir; b.setAttribute("aria-expanded", ouvrir ? "true" : "false");
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  document.querySelectorAll(".aide[aria-expanded=true]").forEach(b => { document.getElementById(b.getAttribute("aria-controls")).hidden = true; b.setAttribute("aria-expanded", "false"); });
+});
+// Bandeau « données mises à jour » : une seule fois, après un changement de VERSION_DONNEES entre deux visites (jamais pour un nouveau visiteur).
+function afficherBandeauDonnees() {
+  synchroniser();
+  const d = donneesChangees();
+  if (!d) return;
+  etat.versionDonnees = VERSION_DONNEES; sauver();           // mémorisée tout de suite : le bandeau ne revient pas
+  if (d === "premiere") return;
+  const r = document.createElement("div");
+  r.id = "bandeau-donnees"; r.className = "info rappel"; r.setAttribute("role", "status");
+  r.innerHTML = "<span>🔄 " + msgBoost("Les taux ou paliers ont été mis à jour ({0}). Tes résultats ont pu changer.", dateFr(DATE_DONNEES)) + "</span><a href='infos.html'>" + tr("Voir la page Infos") + "</a><button type='button' id='donnees-fermer' aria-label='" + tr("Fermer le rappel") + "'>✕</button>";
+  $("main").insertBefore(r, $("main").firstChild);
+  $("#donnees-fermer").addEventListener("click", () => r.remove());
+}
+
+// ===== Étape 8 : thème sombre, bandeau de Noël, rappel de retrait =====
+const requeteSombre = window.matchMedia("(prefers-color-scheme: dark)");
+function appliquerTheme() {
+  document.documentElement.classList.toggle("sombre", themeSombre(etat.theme, requeteSombre.matches));
+  const b = $("#btn-theme");
+  if (b) {
+    const titre = tr({ auto: "Thème automatique (suit ton appareil) : clique pour choisir le thème clair", clair: "Thème clair : clique pour choisir le thème sombre", sombre: "Thème sombre : clique pour revenir au thème automatique" }[etat.theme]);
+    b.title = titre; b.setAttribute("aria-label", titre); b.setAttribute("aria-pressed", etat.theme === "auto" ? "false" : "true");
+    b.firstChild.nodeValue = { auto: "🌓", clair: "☀️", sombre: "🌙" }[etat.theme] + " ";
+  }
+}
+// Bandeau de Noël (1–26 décembre) : il reste affiché tant que tu n’as pas répondu ; la réponse est mémorisée pour l’année. Rien n’est activé sans ton clic.
+function afficherBandeauNoel() {
+  if (!noelProposable()) return;
+  const r = document.createElement("div");
+  r.id = "bandeau-noel"; r.className = "info rappel"; r.setAttribute("role", "status");
+  r.innerHTML = "<span>🎄 " + tr("C’est le mois de Noël ! Veux-tu activer le mode Noël ?") + "</span><button type='button' id='noel-oui'>" + tr("Activer le mode Noël") + "</button><button type='button' id='noel-non'>" + tr("Non merci") + "</button>";
+  $("main").insertBefore(r, $("main").firstChild);
+  const repondre = oui => { synchroniser(); etat.noelPropose = new Date().getFullYear(); if (oui) etat.noel = true; sauver(); r.remove(); if (oui) appliquerNoel(); };
+  $("#noel-oui").addEventListener("click", () => repondre(true));
+  $("#noel-non").addEventListener("click", () => repondre(false));
+}
+// Rappel de retrait : pas de serveur, donc la vérification se fait seulement quand une page du site est ouverte (toutes les 30 s).
+function afficherToast(emoji, titre, corps) {
+  let zone = document.getElementById("toasts");
+  if (!zone) { zone = document.createElement("div"); zone.id = "toasts"; document.body.appendChild(zone); }
+  const d = document.createElement("div");
+  d.className = "toast"; d.setAttribute("role", "status");
+  d.innerHTML = "<span class='toast-emoji'>" + emoji + "</span><div><b>" + titre + "</b><div class='gris'>" + corps + "</div></div>";   // textes du site et montants formatés seulement
+  zone.appendChild(d);
+  setTimeout(() => d.remove(), 9000);
+}
+function verifierRappelRetrait() {
+  synchroniser();                                   // un autre onglet a peut-être déjà prévenu
+  if (!rappelRetraitDu()) return;
+  etat.rappelFait = signatureRappel(); sauver();
+  const titre = tr("🎉 Objectif de retrait atteint !"), corps = msgBoost("Ton loyer estimé atteint {0} : tu peux passer à l’action dans l’app.", usd(+etat.objectif || 0));
+  if (typeof Notification !== "undefined" && Notification.permission === "granted") { try { new Notification(titre, { body: corps, tag: "ae-retrait" }); } catch (e) {} }   // certains navigateurs mobiles refusent : le message dans la page reste
+  afficherToast("🔔", titre, corps);
+}
+function initRappelRetrait() {
+  const carte = document.createElement("div");
+  carte.className = "carte"; carte.id = "carte-rappel";
+  carte.innerHTML = "<h2>" + tr("🔔 Rappel de retrait") + "</h2><p class='gris'>" + tr("Le site peut te prévenir quand ton loyer estimé atteint ton objectif de retrait. Il n’y a pas de serveur : la notification ne part que si une page du site est ouverte dans ton navigateur (même en arrière-plan). Tu es prévenu une seule fois par objectif.") +
+    "</p><p><button type='button' id='rappel-bascule'></button></p><p class='gris' id='rappel-statut' role='status' aria-live='polite'></p>";
+  $("#obj-resultat").closest(".carte").insertAdjacentElement("afterend", carte);
+  const permission = () => typeof Notification !== "undefined" ? Notification.permission : "indisponible";
+  const maj = () => {
+    $("#rappel-bascule").textContent = etat.rappelRetrait ? tr("Désactiver le rappel") : tr("Activer le rappel");
+    const p = permission();
+    $("#rappel-statut").textContent = !etat.rappelRetrait ? tr("Rappel désactivé.")
+      : p === "denied" ? tr("Notifications bloquées dans ton navigateur : le rappel s’affichera seulement dans la page.")
+      : p === "indisponible" ? tr("Ce navigateur ne gère pas les notifications : le rappel s’affichera seulement dans la page.") : tr("Rappel activé.");
+  };
+  $("#rappel-bascule").addEventListener("click", async () => {
+    const activer = !etat.rappelRetrait;
+    if (activer && permission() === "default") { try { await Notification.requestPermission(); } catch (e) {} }   // la demande n’a lieu qu’à ce clic
+    synchroniser(); etat.rappelRetrait = activer; sauver(); maj(); verifierRappelRetrait();
+  });
+  maj();
 }
 
 // ===== Étape 7 : téléchargement, rappel de sauvegarde, taux du jour =====
@@ -1225,6 +1349,7 @@ petitEcran.addEventListener("change", () => ouvrirMenu(menuParDefaut()));
 $("#outils").innerHTML =
   "<button id='btn-outils' aria-expanded='false' aria-controls='outils-panneau' aria-label='" + tr("Réglages et options") + "' title='" + tr("Réglages et options") + "'>⚙️</button>" +
   "<div id='outils-panneau'>" + boutonLangue() +
+  tr("<button id='btn-theme'>🌓 <span class='txt'>Thème</span></button>") +
   tr("<button id='btn-noel'>🎄 <span class='txt'>Noël</span></button>") +
   tr("<button id='btn-argent'>💸 <span class='txt'>Fond</span></button>") +
   tr("<button id='btn-curseur'>🌍 <span class='txt'>Curseur</span></button>") +
@@ -1235,6 +1360,8 @@ $("#btn-outils").addEventListener("click", () => basculerOutils());
 $("#btn-curseur").addEventListener("click", () => { etat.curseur = !etat.curseur; sauver(); appliquerCurseur(); });
 appliquerCurseur();
 window.addEventListener("pagehide", () => enregistrerPoint());
+$("#btn-theme").addEventListener("click", () => { etat.theme = themeSuivant(etat.theme); sauver(); appliquerTheme(); });
+requeteSombre.addEventListener("change", appliquerTheme);
 $("#btn-noel").addEventListener("click", () => { etat.noel = !etat.noel; sauver(); appliquerNoel(); });
 $("#btn-argent").addEventListener("click", () => { etat.argent = !etat.argent; sauver(); majFond(); });
 $("#btn-langue").addEventListener("click", () => { etat.lang = LANG === "en" ? "fr" : "en"; sauver(); location.reload(); });
@@ -1273,7 +1400,13 @@ document.addEventListener("visibilitychange", () => {
 
 initNeige();
 initArgent();
+appliquerTheme();
 appliquerNoel();
-({ stats: initStats, revenus: initRevenus, boost: initBoost, badges: initBadges, compte: initCompte, evolution: initEvolution, objectif: initObjectif, achat: initAchat, succes: initSucces, euros: initEuros, infos: initInfos })[page]();
+({ stats: initStats, revenus: initRevenus, boost: initBoost, badges: initBadges, compte: initCompte, evolution: initEvolution, objectif: initObjectif, achat: initAchat, succes: initSucces, euros: initEuros, faq: initFaq, infos: initInfos })[page]();
+initAides();
 verifierSucces();
 afficherRappel();
+afficherBandeauNoel();
+afficherBandeauDonnees();
+verifierRappelRetrait();
+setInterval(verifierRappelRetrait, 30000);

@@ -318,5 +318,30 @@ function lignesBilan(e = etat, o = {}, eurosActifs = EUROS_ACTIFS, now = Date.no
   return l;
 }
 
+// ===== Étape 8 : thème sombre, bandeau de Noël, rappel de retrait =====
+// Thème : « auto » suit l'appareil, « clair » et « sombre » forcent. Renvoie true si l'affichage doit être sombre.
+function themeSombre(theme, systemeSombre) { return theme === "sombre" || (theme !== "clair" && !!systemeSombre); }
+function themeSuivant(theme) { return theme === "auto" ? "clair" : theme === "clair" ? "sombre" : "auto"; }
+// Faut-il proposer le mode Noël ? Du 1er au 26 décembre (date locale), si le mode n'est pas déjà activé et si la question n'a pas déjà reçu une réponse cette année.
+// Le mode Noël n'est JAMAIS activé automatiquement : c'est l'utilisateur qui répond.
+function noelProposable(e = etat, now = Date.now()) {
+  const d = new Date(now);
+  return d.getMonth() === 11 && d.getDate() <= 26 && !e.noel && (+e.noelPropose || 0) !== d.getFullYear();
+}
+// Rappel de retrait : une seule notification par objectif. La signature change quand l'objectif change ou quand le loyer est ressaisi / remis à zéro.
+function signatureRappel(e = etat) { return (+e.objectif || 0) + "|" + (e.loyerDate || ""); }
+function rappelRetraitDu(e = etat, now = Date.now()) {
+  const obj = +e.objectif || 0;
+  if (!e.rappelRetrait || obj <= 0 || e.rappelFait === signatureRappel(e)) return false;
+  return loyerEstime(e, now).est >= obj;
+}
+
+// ===== Étape 9 : détecteur de changement des données du jeu =====
+// « premiere » = aucune version mémorisée (nouveau visiteur : on mémorise sans rien afficher) ; « changee » = la version mémorisée diffère de la courante ; false = rien à faire.
+function donneesChangees(e = etat, versionCourante = VERSION_DONNEES) {
+  const v = typeof e.versionDonnees === "string" ? e.versionDonnees : "";
+  return !v ? "premiere" : v !== versionCourante ? "changee" : false;
+}
+
 // Pour les tests Node : tests/run.js charge ce fichier et lit module.exports
-if (typeof module !== "undefined") module.exports = { rappelSauvegardeDu, lireTauxFrankfurter, csvHistorique, lignesBilan, loyerEstime, tableauDeBord, nombreSur, paysParId, paysParDefaut, validerTableauBoost, paliersDepuisLignes, lignesDepuisPaliers, paliersActifs, nbParcelles, bonusBadges, multiplicateur, loyerBase, parJour, srbJoursBrut, jourMoyen, bilan, cibleParJour, paliersBoost, rendementMoyen, besoinParcelles, copieEtat, copieSimulation, revenuJour, etatApresAchat, prochainPalier, analyserAchats, resumeEtat, comparerSimulation };
+if (typeof module !== "undefined") module.exports = { donneesChangees, themeSombre, themeSuivant, noelProposable, signatureRappel, rappelRetraitDu, rappelSauvegardeDu, lireTauxFrankfurter, csvHistorique, lignesBilan, loyerEstime, tableauDeBord, nombreSur, paysParId, paysParDefaut, validerTableauBoost, paliersDepuisLignes, lignesDepuisPaliers, paliersActifs, nbParcelles, bonusBadges, multiplicateur, loyerBase, parJour, srbJoursBrut, jourMoyen, bilan, cibleParJour, paliersBoost, rendementMoyen, besoinParcelles, copieEtat, copieSimulation, revenuJour, etatApresAchat, prochainPalier, analyserAchats, resumeEtat, comparerSimulation };

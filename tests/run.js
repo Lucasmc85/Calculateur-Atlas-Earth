@@ -37,7 +37,7 @@ function charger(stockage, langueNavigateur) {
     mem
   });
   const run = (code, nom) => vm.runInContext(code, ctx, { filename: nom });
-  for (const f of ["js/langue.js", "js/data.js", "js/succes.js", "js/calcul.js"]) run(lire(f), f);
+  for (const f of ["js/langue.js", "js/data.js", "js/succes.js", "js/calcul.js", "js/faq.js"]) run(lire(f), f);
   const app = lire("js/app.js"), marqueur = "// ===== FIN DE L’ÉTAT";
   if (!app.includes(marqueur)) throw new Error("Marqueur « FIN DE L’ÉTAT » introuvable dans js/app.js");
   run(app.slice(0, app.indexOf(marqueur)), "js/app.js (état)");
@@ -190,7 +190,7 @@ g("migration", () => {
   const migre = (donnees, courant) => { const rapport = { rejets: 0 }; return { e: run("etatDepuisSauvegarde")(JSON.parse(JSON.stringify(donnees)), courant || COURANT, rapport), rapport }; };
   const defauts = run("DEFAUTS"), SCHEMA = run("SCHEMA_ACTUEL");
 
-  test("le schéma actuel est 4 (à monter à chaque nouvelle migration)", () => egal(SCHEMA, 4));
+  test("le schéma actuel est 5 (à monter à chaque nouvelle migration)", () => egal(SCHEMA, 5));
   test("une sauvegarde sans schema arrive au schéma actuel", () => egal(migre(SAUVEGARDE_V51).e.schema, SCHEMA));
   test("rien n'est perdu : parcelles, badges, historique, succès, retraits…", () => {
     const { e, rapport } = migre(SAUVEGARDE_V51);
@@ -239,16 +239,16 @@ g("migration", () => {
   });
 });
 g("chargement depuis le stockage", () => {
-  test("nouveau visiteur : état au schéma actuel", () => egal(charger().run("etat.schema"), 4));
+  test("nouveau visiteur : état au schéma actuel", () => egal(charger().run("etat.schema"), 5));
   test("données d'avant le schéma dans le stockage : migrées au chargement, sans perte", () => {
     const s = charger(JSON.stringify(SAUVEGARDE_V51));
-    egal(s.run("etat.schema"), 4); egal(s.run("etat.badges"), 35); egal(s.run("etat.n.commune"), 120); egal(s.run("etat.historique.length"), 2);
+    egal(s.run("etat.schema"), 5); egal(s.run("etat.badges"), 35); egal(s.run("etat.n.commune"), 120); egal(s.run("etat.historique.length"), 2);
   });
   test("le schéma est écrit au premier sauver()", () => {
     const s = charger(JSON.stringify(SAUVEGARDE_V51));
     egal(JSON.parse(s.mem["ae-calc"]).schema, undefined, "avant");
     s.run("sauver()");
-    egal(JSON.parse(s.mem["ae-calc"]).schema, 4, "après");
+    egal(JSON.parse(s.mem["ae-calc"]).schema, 5, "après");
     egal(JSON.parse(s.mem["ae-calc"]).badges, 35);
   });
 });
@@ -404,9 +404,9 @@ g("EUROS_ACTIFS et menu", () => {
     egal(charger(JSON.stringify({ lang: "en", paysBoost: "fr" })).run("EUROS_ACTIFS"), false, "pays France mais anglais");
     egal(charger(JSON.stringify({ lang: "fr", paysBoost: "us" })).run("EUROS_ACTIFS"), true, "pays États-Unis mais français");
   });
-  test("en français, la liste des liens contient « euros » (11 pages)", () => { const l = fr().run("LIENS.map(l => l[0])"); egal(l.includes("euros"), true); egal(l.length, 11); });
-  test("en anglais, la liste des liens ne contient pas « euros » (10 pages)", () => { const l = en().run("LIENS.map(l => l[0])"); egal(l.includes("euros"), false); egal(l.length, 10); egal(en().run("LIENS.some(l => l[1] === 'euros.html')"), false); });
-  test("LIENS_TOUS garde toujours les 11 pages", () => egal(en().run("LIENS_TOUS.length"), 11));
+  test("en français, la liste des liens contient « euros » (12 pages)", () => { const l = fr().run("LIENS.map(l => l[0])"); egal(l.includes("euros"), true); egal(l.length, 12); });
+  test("en anglais, la liste des liens ne contient pas « euros » (11 pages)", () => { const l = en().run("LIENS.map(l => l[0])"); egal(l.includes("euros"), false); egal(l.length, 11); egal(en().run("LIENS.some(l => l[1] === 'euros.html')"), false); });
+  test("LIENS_TOUS garde toujours les 12 pages", () => egal(en().run("LIENS_TOUS.length"), 12));
   test("aucun titre de menu anglais ne contient € ou 💶", () => { for (const l of en().run("LIENS.map(l => l[2])")) if (/€|💶|euro/i.test(l)) throw new Error(l); });
   test("aucune traduction anglaise ne parle d'euros", () => { for (const v of run("Object.values(EN)")) if (/€|💶|euro/i.test(v)) throw new Error(v.slice(0, 80)); });
 });
@@ -416,11 +416,11 @@ g("Curieux (pages visibles de la langue)", () => {
     test(nom + " : toutes les pages visibles → débloqué", () => { const s = mk(); egal(curieux(s, s.run("LIENS.map(l => l[0])")), true); });
     test(nom + " : une page visible manque → pas débloqué", () => { const s = mk(); egal(curieux(s, s.run("LIENS.map(l => l[0])").slice(1)), false); });
   }
-  test("en anglais : se débloque sans la page Euros", () => egal(curieux(en(), ["stats", "revenus", "objectif", "achat", "evolution", "boost", "badges", "compte", "succes", "infos"]), true));
-  test("en français : la page Euros est nécessaire", () => egal(curieux(fr(), ["stats", "revenus", "objectif", "achat", "evolution", "boost", "badges", "compte", "succes", "infos"]), false));
-  test("la progression compte les pages visibles (10 en anglais, 11 en français)", () => {
-    const e = en(); e.run("etat.pagesVues = ['stats','euros']"); profond(e.run('SUCCES.find(x => x.id === "curieux").progress(contexteSucces())'), [1, 10]);
-    const f = fr(); f.run("etat.pagesVues = ['stats','euros']"); profond(f.run('SUCCES.find(x => x.id === "curieux").progress(contexteSucces())'), [2, 11]);
+  test("en anglais : se débloque sans la page Euros", () => egal(curieux(en(), ["stats", "revenus", "objectif", "achat", "evolution", "boost", "badges", "compte", "succes", "faq", "infos"]), true));
+  test("en français : la page Euros est nécessaire", () => egal(curieux(fr(), ["stats", "revenus", "objectif", "achat", "evolution", "boost", "badges", "compte", "succes", "faq", "infos"]), false));
+  test("la progression compte les pages visibles (11 en anglais, 12 en français)", () => {
+    const e = en(); e.run("etat.pagesVues = ['stats','euros']"); profond(e.run('SUCCES.find(x => x.id === "curieux").progress(contexteSucces())'), [1, 11]);
+    const f = fr(); f.run("etat.pagesVues = ['stats','euros']"); profond(f.run('SUCCES.find(x => x.id === "curieux").progress(contexteSucces())'), [2, 12]);
   });
   test("un succès déjà débloqué n'est jamais retiré (même en changeant de langue)", () => {
     const s = charger(JSON.stringify({ lang: "en", succes: { curieux: "2026-11-01T10:00:00.000Z" }, pagesVues: ["stats"], schema: 3 }));
@@ -473,7 +473,7 @@ g("investiUsd / retireUsd : état, migration, langue", () => {
   const defauts = run("DEFAUTS"), importe = d => run("etatDepuisSauvegarde")(JSON.parse(JSON.stringify(Object.assign({ n: { commune: 5 } }, d))), { lang: "fr", menu: null }, { rejets: 0 });
   test("valeurs par défaut à 0", () => { egal(defauts.investiUsd, 0); egal(defauts.retireUsd, 0); });
   test("une sauvegarde v5.1 reçoit investiUsd et retireUsd à 0, sans toucher à investi, retire, eur", () => {
-    const e = importe(SAUVEGARDE_V51); egal(e.investiUsd, 0); egal(e.retireUsd, 0); egal(e.investi, 50); egal(e.retire, 20); egal(e.eur, 1.08); egal(e.schema, 4);
+    const e = importe(SAUVEGARDE_V51); egal(e.investiUsd, 0); egal(e.retireUsd, 0); egal(e.investi, 50); egal(e.retire, 20); egal(e.eur, 1.08); egal(e.schema, 5);
   });
   test("les montants en dollars importés sont gardés, ceux en euros aussi, séparément", () => { const e = importe({ investi: 10, retire: 30, investiUsd: 7, retireUsd: 9 }); egal(e.investi, 10); egal(e.retire, 30); egal(e.investiUsd, 7); egal(e.retireUsd, 9); });
   test("même nettoyage que le reste : texte refusé, négatifs et absurdes bornés", () => {
@@ -635,6 +635,8 @@ g("simulateur", () => {
 
 require("./bord.js")({ g, test, egal, proche, charger, compte, calc });
 require("./donnees.js")({ g, test, egal, proche, profond, charger, compte, calc, run });
+require("./etape9.js")({ g, test, egal, proche, profond, charger, compte, calc, run, lire });
+require("./etape8.js")({ g, test, egal, proche, profond, charger, compte, calc, run });
 
 console.log((nbKo ? "✗ " : "✓ ") + nbOk + " test(s) réussi(s)" + (nbKo ? ", " + nbKo + " en échec" : ""));
 process.exit(nbKo ? 1 : 0);

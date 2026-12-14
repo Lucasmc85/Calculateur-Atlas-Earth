@@ -339,7 +339,7 @@ const EN = {
 "Multiplicateur automatique selon mon nombre de parcelles (tableau Boost vidéo)": "Automatic multiplier based on my number of parcels (Video boost table)",
 "🎬 Multiplicateurs du boost vidéo": "🎬 Video boost multipliers",
 "Estimation : les Super Rent Boost ne sont inclus que si tu coches l’option ci-dessus ; les gains annexes (pubs, bonus) ne sont jamais inclus.": "Estimate: Super Rent Boosts are only included if you tick the option above; side earnings (ads, bonuses) are never included.",
-"Données vérifiées le 2 décembre 2026 dans le centre d’aide officiel d’Atlas Earth (taux par rareté, badges, boosts). Les paliers de badges viennent aussi d’un site de joueur. Boost vidéo : les tableaux de la France et des États-Unis sont vérifiés dans le centre d’aide ; ceux des 18 autres pays sont des données communautaires, à confirmer dans l’app (la Corée du Sud n’est pas dans la liste officielle consultée). Chaque pays garde son tableau quelle que soit la langue du site (réglage « Pays du boost »), et « Mon tableau » permet de saisir le sien. Prix d’une parcelle (100 AB) : article de presse spécialisé, modifiable sur la page Mon compte ; amélioration Légendaire (2 500 AB) : aide officielle. Taux de change : valeur de départ d’environ 1,11 $ pour 1 € (mi-novembre 2026) ; sur la page Euros, le bouton « Récupérer le taux du jour » interroge l’API publique Frankfurter (taux de référence de la Banque centrale européenne), seulement quand tu cliques et sans envoyer aucune de tes données. Site non officiel : les taux peuvent changer, vérifie toujours dans l’app.": "Data checked on 2 December 2026 in the official Atlas Earth help center (rates by rarity, badges, boosts). Badge tiers also come from a player site. Video boost: the France and United States tables are verified in the help center; those of the 18 other countries are community data, to confirm in the app (South Korea is not in the official list consulted). Each country keeps its table whatever the site language (“Boost country” setting), and “My table” lets you enter your own. Parcel price (100 AB): specialist press article, editable on the My account page; Legendary upgrade (2,500 AB): official help. Unofficial site: rates may change, always check in the app.",
+"Les paliers de badges viennent aussi d’un site de joueur. Boost vidéo : les tableaux de la France et des États-Unis sont vérifiés dans le centre d’aide ; ceux des 18 autres pays sont des données communautaires, à confirmer dans l’app (la Corée du Sud n’est pas dans la liste officielle consultée). Chaque pays garde son tableau quelle que soit la langue du site (réglage « Pays du boost »), et « Mon tableau » permet de saisir le sien. Prix d’une parcelle (100 AB) : article de presse spécialisé, modifiable sur la page Mon compte ; amélioration Légendaire (2 500 AB) : aide officielle. Taux de change : valeur de départ d’environ 1,11 $ pour 1 € (mi-novembre 2026) ; sur la page Euros, le bouton « Récupérer le taux du jour » interroge l’API publique Frankfurter (taux de référence de la Banque centrale européenne), seulement quand tu cliques et sans envoyer aucune de tes données. Site non officiel : les taux peuvent changer, vérifie toujours dans l’app.": "Badge tiers also come from a player site. Video boost: the France and United States tables are verified in the help center; those of the 18 other countries are community data, to confirm in the app (South Korea is not in the official list consulted). Each country keeps its table whatever the site language (“Boost country” setting), and “My table” lets you enter your own. Parcel price (100 AB): specialist press article, editable on the My account page; Legendary upgrade (2,500 AB): official help. Unofficial site: rates may change, always check in the app.",
 "</span><span>💾 Données dans ton navigateur</span><span>⚠️ Non officiel</span></div>": "</span><span>💾 Data stored in your browser</span><span>⚠️ Unofficial</span></div>",
 "Réglages et options": "Settings and options",
 "Pays du boost": "Boost country",
@@ -496,6 +496,60 @@ Object.assign(EN, {
  "Ce que le Père Noël des loyers m’a apporté": "What the rent Santa brought me",
  "Joyeux Noël ! 🎄": "Merry Christmas! 🎄",
  "🍕 Une pizza ({0}) en ≈ {1}": "🍕 A pizza ({0}) in ≈ {1}"
+});
+
+Object.assign(EN, {
+ "<button id='btn-theme'>🌓 <span class='txt'>Thème</span></button>": "<button id='btn-theme'>🌓 <span class='txt'>Theme</span></button>",
+ "Thème automatique (suit ton appareil) : clique pour choisir le thème clair": "Automatic theme (follows your device): click to choose the light theme",
+ "Thème clair : clique pour choisir le thème sombre": "Light theme: click to choose the dark theme",
+ "Thème sombre : clique pour revenir au thème automatique": "Dark theme: click to go back to the automatic theme",
+ "C’est le mois de Noël ! Veux-tu activer le mode Noël ?": "It’s Christmas time! Do you want to turn on Christmas mode?",
+ "Non merci": "No thanks",
+ "🔔 Rappel de retrait": "🔔 Withdrawal reminder",
+ "Le site peut te prévenir quand ton loyer estimé atteint ton objectif de retrait. Il n’y a pas de serveur : la notification ne part que si une page du site est ouverte dans ton navigateur (même en arrière-plan). Tu es prévenu une seule fois par objectif.": "The site can notify you when your estimated rent reaches your withdrawal goal. There is no server: the notification is only sent if a page of the site is open in your browser (even in the background). You are notified only once per goal.",
+ "Activer le rappel": "Turn on the reminder",
+ "Désactiver le rappel": "Turn off the reminder",
+ "Rappel activé.": "Reminder on.",
+ "Rappel désactivé.": "Reminder off.",
+ "Notifications bloquées dans ton navigateur : le rappel s’affichera seulement dans la page.": "Notifications are blocked in your browser: the reminder will only appear in the page.",
+ "Ce navigateur ne gère pas les notifications : le rappel s’affichera seulement dans la page.": "This browser does not support notifications: the reminder will only appear in the page.",
+ "🎉 Objectif de retrait atteint !": "🎉 Withdrawal goal reached!",
+ "Ton loyer estimé atteint {0} : tu peux passer à l’action dans l’app.": "Your estimated rent reaches {0}: you can take action in the app."
+});
+
+Object.assign(EN, {
+ "Données vérifiées le {0} dans le centre d’aide officiel d’Atlas Earth (taux par rareté, badges, boosts).": "Data checked on {0} in the official Atlas Earth help center (rates by rarity, badges, boosts).",
+ "FAQ – Calculateur Atlas Earth": "FAQ – Atlas Earth Calculator",
+ "Taux vérifiés le {0}": "Rates checked on {0}",
+ "D’où vient ce chiffre ?": "Where does this number come from?",
+ "Les taux ou paliers ont été mis à jour ({0}). Tes résultats ont pu changer.": "Rates or tiers have been updated ({0}). Your results may have changed.",
+ "Voir la page Infos": "See the Info page",
+ "Loyer de base par seconde = somme, pour chaque rareté, du nombre de parcelles × son taux (page Infos), puis × (1 + le bonus de tes badges). Avec h heures de boost par jour : (24 − h) heures au loyer de base et h heures au loyer × le multiplicateur de ton palier.": "Base rent per second = sum, for each rarity, of the number of parcels × its rate (Info page), then × (1 + your badge bonus). With h boost hours per day: (24 − h) hours at base rent and h hours at rent × your tier’s multiplier.",
+ "Ton objectif est converti en dollars par jour, puis on cherche le plus petit nombre de parcelles qui le rapporte avec ton mélange de raretés, tes badges, tes heures de boost et le multiplicateur de chaque palier du pays choisi.": "Your goal is converted into dollars per day, then we look for the smallest number of parcels that earns it with your mix of rarities, your badges, your boost hours and the multiplier of each tier of the chosen country.",
+ "Atlas Bucks investis = (parcelles − gratuites) × prix d’une parcelle + (badges − gratuits) × {0} AB + améliorations Légendaire × {1} AB. Valeur au loyer converti : {2} $ par AB ; valeur d’achat : environ {3} $ par AB.": "Atlas Bucks invested = (parcels − free ones) × parcel price + (badges − free ones) × {0} AB + Legendary upgrades × {1} AB. Value at converted rent: ${2} per AB; purchase value: about ${3} per AB.",
+ "Loyer estimé = loyer saisi + revenu par seconde (figé au moment de la saisie) × secondes écoulées depuis. Le temps restant = ce qu’il reste à gagner ÷ ton revenu par seconde actuel.": "Estimated rent = rent entered + income per second (frozen when you entered it) × seconds elapsed since. Time left = what is left to earn ÷ your current income per second.",
+ "Chaque achat est simulé sur une copie de ton compte : gain par jour = revenu après − revenu avant (boost et badges compris). Le classement trie par gain par jour pour 100 AB dépensés ; le remboursement = coût converti à environ {0} $ par AB ÷ gain par jour.": "Each purchase is simulated on a copy of your account: gain per day = income after − income before (boost and badges included). The ranking sorts by gain per day for 100 AB spent; payback = cost converted at about ${0} per AB ÷ gain per day.",
+ "Définitions courtes des mots du jeu. Les chiffres viennent des données du calculateur (page Infos) et peuvent changer : vérifie toujours dans l’app.": "Short definitions of the game’s words. The numbers come from the calculator’s data (Info page) and may change: always check in the app.",
+ "📚 Pour aller plus loin": "📚 Going further",
+ "Sources et date de vérification des données (page Infos)": "Sources and data verification date (Info page)",
+ "🪙 Atlas Bucks (AB)": "🪙 Atlas Bucks (AB)",
+ "La monnaie du jeu. Ton loyer peut être converti en AB à raison de {AB_PAR_USD} AB pour un dollar, donc un AB vaut {AB_USD_BAS} $ de loyer converti. À l’achat, un AB coûte environ {AB_USD_HAUT} $ (valeur approximative, à vérifier dans l’app). Un badge coûte {COUT_BADGE} AB et l’amélioration d’une parcelle en Légendaire {COUT_LEGENDAIRE} AB.": "The game’s currency. Your rent can be converted into AB at {AB_PAR_USD} AB per dollar, so one AB is worth ${AB_USD_BAS} of converted rent. When buying, one AB costs about ${AB_USD_HAUT} (approximate value, check in the app). A badge costs {COUT_BADGE} AB and upgrading a parcel to Legendary costs {COUT_LEGENDAIRE} AB.",
+ "🌍 Parcelle et raretés": "🌍 Parcel and rarities",
+ "Une parcelle est un terrain du jeu qui te rapporte un loyer à chaque seconde. Il existe quatre raretés : plus elle est rare, plus le loyer de base est élevé. Il ne change pas selon le pays.": "A parcel is a plot of land in the game that earns you rent every second. There are four rarities: the rarer it is, the higher the base rent. It does not change by country.",
+ "{0} : {1} par seconde, soit {2} par jour": "{0}: {1} per second, or {2} per day",
+ "🏅 Badges et paliers": "🏅 Badges and tiers",
+ "Un badge s’obtient en jouant (ou en l’achetant). Le nombre de badges donne un bonus de loyer par palier, appliqué à tout ton loyer de base :": "A badge is earned by playing (or bought). The number of badges gives a rent bonus by tier, applied to all your base rent:",
+ "à partir de {0} badge(s) : bonus de +{1} %": "from {0} badge(s): bonus of +{1}%",
+ "🎬 Boost vidéo et paliers par pays": "🎬 Video boost and tiers by country",
+ "En regardant une publicité, tu boostes ton loyer : il est multiplié tant que le boost est actif. Le multiplicateur dépend du nombre de parcelles que tu possèdes (il baisse par palier quand tu en as plus) et du pays du joueur. Tableaux utilisés par le calculateur :": "By watching an ad, you boost your rent: it is multiplied as long as the boost is active. The multiplier depends on the number of parcels you own (it drops by tier as you own more) and on the player’s country. Tables used by the calculator:",
+ "{0} : de ×{1} (jusqu’à {2} parcelles) à ×{3} (à partir de {4} parcelles)": "{0}: from ×{1} (up to {2} parcels) to ×{3} (from {4} parcels)",
+ "Les tableaux complets, avec leur statut (vérifié ou communautaire), sont sur la page Boost vidéo.": "The full tables, with their status (verified or community), are on the Video boost page.",
+ "⚡ Super Rent Boost": "⚡ Super Rent Boost",
+ "Un événement pendant lequel le boost vidéo est fortement multiplié pour tous, quel que soit le nombre de parcelles. L’aide officielle ne donne ni durée ni fréquence fixes : le calculateur te laisse régler ton scénario sur la page Revenus. Il ne s’applique que dans le pays où le compte a été créé.": "An event during which the video boost is strongly multiplied for everyone, whatever the number of parcels. The official help gives no fixed duration or frequency: the calculator lets you set your scenario on the Income page. It only applies in the country where the account was created.",
+ "💰 Loyer": "💰 Rent",
+ "L’argent que rapportent tes parcelles, seconde après seconde, en dollars. Le loyer de base dépend de la rareté ; il est augmenté par le bonus des badges, puis multiplié pendant les boosts. Les heures de boost par jour sont ton réglage : le site ne les mesure pas.": "The money your parcels earn, second after second, in dollars. Base rent depends on rarity; it is increased by the badge bonus, then multiplied during boosts. Boost hours per day are your setting: the site does not measure them.",
+ "💸 Retrait et conversion": "💸 Withdrawal and conversion",
+ "Le loyer s’accumule dans l’app. Tu peux le convertir en Atlas Bucks, à raison de {AB_PAR_USD} AB pour un dollar, ou le retirer en argent réel. Les montants minimums sont indiqués sur la page Mon compte avec leur source : vérifie-les dans l’app.": "Rent accumulates in the app. You can convert it into Atlas Bucks, at {AB_PAR_USD} AB per dollar, or withdraw it as real money. Minimum amounts are shown on the My account page with their source: check them in the app."
 });
 
 const tr = s => (LANG === "en" && Object.prototype.hasOwnProperty.call(EN, s)) ? EN[s] : s;

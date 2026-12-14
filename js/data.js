@@ -11,7 +11,14 @@ const NOMS = { commune: tr("⚪ Communes"), rare: tr("🔵 Rares"), epique: tr("
 // Paliers de badges : [à partir de X badges, bonus de loyer]
 const PALIERS_BADGES = [[1, 0.05], [11, 0.10], [31, 0.15], [61, 0.20], [101, 0.25]];
 
-const VERSION = "5.3.6";
+const VERSION = "5.5";
+
+// Date de la dernière vérification des taux, paliers et coûts dans le centre d’aide officiel : affichée dans le pied de page de chaque page et sur la page Infos.
+const DATE_DONNEES = "2026-12-02T12:00:00Z";
+// Version des DONNÉES du jeu (pas du site) : à changer, avec DATE_DONNEES, dès que TAUX, PALIERS_BADGES, les coûts ou un tableau de boost changent.
+// Quand elle change entre deux visites, un bandeau prévient une seule fois que les résultats ont pu changer.
+const VERSION_DONNEES = "2026-12-02";
+const URL_AIDE = "https://atlasreality.helpshift.com/hc/en/3-atlas-earth/";   // centre d’aide officiel (page Infos et FAQ)
 
 // API publique et gratuite (sans clé) du taux EUR/USD : Frankfurter, taux de référence de la Banque centrale européenne. Appelée seulement au clic sur la page Euros (français).
 const API_TAUX_EUR = "https://api.frankfurter.dev/v1/latest?from=EUR&to=USD";
@@ -68,7 +75,7 @@ const TABLES_BOOST = {
   us: PALIERS_BOOST_US    // États-Unis (alias : le même tableau)
 };
 // statut : "verifie" = vérifié dans le centre d’aide officiel (le 2 décembre 2026) ; "communaute" = à confirmer dans l’app
-const BOOST_VERIFIE_LE = "2026-12-02T12:00:00Z";
+const BOOST_VERIFIE_LE = DATE_DONNEES;
 const BOOST_PAYS = [
   { id: "fr", nom: tr("France"), drapeau: "🇫🇷", groupe: "eu", statut: "verifie", verifie: BOOST_VERIFIE_LE },
   { id: "de", nom: tr("Allemagne"), drapeau: "🇩🇪", groupe: "eu", statut: "communaute" },
@@ -98,5 +105,5 @@ const MAX_LIGNES_BOOST = 30;     // nombre maximum de lignes de « Mon tableau �
 // ===== Pages du menu : [identifiant, fichier, titre] =====
 // Pour ajouter une page : une entrée ici (et dans NOEL_EMOJIS et la table d'init de app.js).
 // En anglais la page Euros n'existe pas (EUROS_ACTIFS, voir langue.js) : LIENS ne contient que les pages visibles dans la langue active.
-const LIENS_TOUS = [["stats", "index.html", tr("🏠 Mes stats")], ["revenus", "revenus.html", tr("💰 Revenus")], ["objectif", "objectif.html", tr("🎯 Objectif revenu")], ["achat", "achat.html", tr("🛒 Achat et simulateur")], ["evolution", "evolution.html", tr("📈 Évolution")], ["boost", "boost-video.html", tr("🎬 Boost vidéo")], ["badges", "badges.html", "🏅 Badges"], ["compte", "compte.html", tr("🧾 Mon compte")], ["euros", "euros.html", "💶 Euros"], ["succes", "succes.html", tr("🏆 Succès")], ["infos", "infos.html", tr("ℹ️ Infos")]];
+const LIENS_TOUS = [["stats", "index.html", tr("🏠 Mes stats")], ["revenus", "revenus.html", tr("💰 Revenus")], ["objectif", "objectif.html", tr("🎯 Objectif revenu")], ["achat", "achat.html", tr("🛒 Achat et simulateur")], ["evolution", "evolution.html", tr("📈 Évolution")], ["boost", "boost-video.html", tr("🎬 Boost vidéo")], ["badges", "badges.html", "🏅 Badges"], ["compte", "compte.html", tr("🧾 Mon compte")], ["euros", "euros.html", "💶 Euros"], ["succes", "succes.html", tr("🏆 Succès")], ["faq", "faq.html", "❓ FAQ"], ["infos", "infos.html", tr("ℹ️ Infos")]];
 const LIENS = LIENS_TOUS.filter(l => l[0] !== "euros" || EUROS_ACTIFS);

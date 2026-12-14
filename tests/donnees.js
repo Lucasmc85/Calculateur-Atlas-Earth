@@ -84,19 +84,19 @@ module.exports = function (h) {
 
   g("migration : derniereSauvegarde, rappelFerme, eurDate", () => {
     const importe = (d, rapport) => run("etatDepuisSauvegarde")(JSON.parse(JSON.stringify(Object.assign({ n: { commune: 5 } }, d))), { lang: "fr", menu: null }, rapport || { rejets: 0 });
-    test("le schéma actuel est 4", () => egal(run("SCHEMA_ACTUEL"), 4));
+    test("le schéma actuel est 5", () => egal(run("SCHEMA_ACTUEL"), 5));
     test("valeurs par défaut : null", () => { const d = run("DEFAUTS"); egal(d.derniereSauvegarde, null); egal(d.rappelFerme, null); egal(d.eurDate, null); });
     test("sauvegarde d'avant (schéma 3, avec des données) : l'horloge du rappel démarre à la migration", () => {
       const e = importe({ schema: 3, badges: 4 }), t = Date.parse(e.derniereSauvegarde);
       if (!(Math.abs(Date.now() - t) < 60000)) throw new Error("date attendue ≈ maintenant : " + e.derniereSauvegarde);
-      egal(e.schema, 4); egal(e.rappelFerme, null); egal(e.eurDate, null); egal(e.badges, 4);
+      egal(e.schema, 5); egal(e.rappelFerme, null); egal(e.eurDate, null); egal(e.badges, 4);
     });
     test("une date de sauvegarde existante n'est pas écrasée", () => egal(importe({ schema: 3, derniereSauvegarde: "2026-11-01T10:00:00.000Z" }).derniereSauvegarde, "2026-11-01T10:00:00.000Z"));
     test("nouveau visiteur : pas de date inventée", () => egal(charger().run("etat.derniereSauvegarde"), null));
     test("stockage d'avant : migré au chargement, date posée puis écrite au premier sauver()", () => {
       const s = charger(JSON.stringify({ n: { commune: 8 }, schema: 3 }));
-      egal(s.run("etat.schema"), 4); egal(typeof s.run("etat.derniereSauvegarde"), "string");
-      s.run("sauver()"); egal(JSON.parse(s.mem["ae-calc"]).schema, 4); egal(typeof JSON.parse(s.mem["ae-calc"]).derniereSauvegarde, "string");
+      egal(s.run("etat.schema"), 5); egal(typeof s.run("etat.derniereSauvegarde"), "string");
+      s.run("sauver()"); egal(JSON.parse(s.mem["ae-calc"]).schema, 5); egal(typeof JSON.parse(s.mem["ae-calc"]).derniereSauvegarde, "string");
     });
     test("import : dates valides gardées, texte refusé et compté", () => {
       const ok = importe({ derniereSauvegarde: "2026-11-05T10:00:00.000Z", rappelFerme: "2026-11-06T10:00:00.000Z", eurDate: "2026-12-10" });
