@@ -7,6 +7,7 @@ const DEFAUTS = { n: { commune: 0, rare: 0, epique: 0, legendaire: 0 }, badges: 
   loyerActuel: 0, loyerDate: null, loyerRythme: null, objectif: 5, succes: {}, pagesVues: [], jours: [], nbSauvegardes: 0, clics: 0, butChanges: 0, nuit: false,
   historique: [], srbActif: false, srbEvents: 2, srbDuree: 32, srbHeures: 6, srbMult: 50,
   derniereSauvegarde: null, rappelFerme: null, eurDate: null,   // dernière sauvegarde JSON, rappel fermé le…, date du taux EUR/USD récupéré
+  changementsLangue: 0, drapeaux: {},   // nombre de changements de langue ; drapeaux des succès à date (noel = ouvert un 25 décembre, bilan = image générée)
   versionDonnees: "",   // version des données du jeu vue à la dernière visite (VERSION_DONNEES) ; vide = jamais mémorisée
   theme: "auto", noelPropose: 0, rappelRetrait: false, rappelFait: "",   // thème (auto / clair / sombre), année où le bandeau Noël a reçu une réponse, rappel de retrait activé, signature de l’objectif déjà notifié
   schema: 0 };   // schema : version du format des données (0 = jamais migré) ; migrer() le fait monter jusqu’à SCHEMA_ACTUEL
@@ -78,6 +79,8 @@ const VALIDATEURS = {
   schema: v => nombreBorne(v, 0, 1000, true),
   derniereSauvegarde: v => v === null ? null : dateIso(v), rappelFerme: v => v === null ? null : dateIso(v),
   eurDate: v => v === null ? null : (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined),
+  changementsLangue: v => nombreBorne(v, 0, 1e6, true),
+  drapeaux: v => { if (!v || typeof v !== "object" || Array.isArray(v)) return undefined; const r = {}; for (const k of ["noel", "bilan"]) if (Object.prototype.hasOwnProperty.call(v, k) && v[k] === true) r[k] = true; return r; },
   versionDonnees: v => typeof v === "string" && /^[0-9A-Za-z._-]{0,40}$/.test(v) ? v : undefined,
   theme: choix(["auto", "clair", "sombre"]), noelPropose: v => nombreBorne(v, 0, 9999, true), rappelRetrait: booleen, rappelFait: v => typeof v === "string" && v.length <= 80 ? v : undefined,
   srbActif: booleen, srbEvents: v => nombreBorne(v, 0, 100), srbDuree: v => nombreBorne(v, 0, 720), srbHeures: v => nombreBorne(v, 0, 24), srbMult: v => nombreBorne(v, 0, 1000)
@@ -101,7 +104,7 @@ function lireStockage(rapport) {
 // SCHEMA_ACTUEL = numéro du format écrit par ce site. Pour changer le format d’une clé, ou en ajouter une qui demande
 // un calcul : monte SCHEMA_ACTUEL de 1 et ajoute l’entrée MIGRATIONS[N] (elle convertit un état du schéma N-1 vers N).
 // Chaque migration doit pouvoir être rejouée sans dégât (un ancien onglet peut réécrire des données sans schéma).
-const SCHEMA_ACTUEL = 5;
+const SCHEMA_ACTUEL = 6;
 const MIGRATIONS = {
   // 1 : sauvegardes d’avant le schéma (v5.1 et v5.2). Les clés manquantes sont déjà ajoutées par migrer() ;
   //     ici, on fige le rythme de revenu d’un loyer saisi sans rythme mémorisé (page Mon compte).
@@ -120,7 +123,9 @@ const MIGRATIONS = {
   // 4 : rappel de sauvegarde (v5.3.5). Une sauvegarde d'avant avec des données ne connaît pas sa dernière sauvegarde : l'horloge du rappel démarre à la migration (pas de rappel immédiat).
   4: (e, presentes) => { if (presentes.size > 0 && !presentes.has("derniereSauvegarde")) e.derniereSauvegarde = new Date().toISOString(); },
   // 5 : détecteur de changement de données (v5.5). Une sauvegarde d’avant n’a pas de version des données mémorisée : on part de la version courante (pas de bandeau à la mise à jour du site).
-  5: (e, presentes) => { if (presentes.size > 0 && !presentes.has("versionDonnees")) e.versionDonnees = VERSION_DONNEES; }
+  5: (e, presentes) => { if (presentes.size > 0 && !presentes.has("versionDonnees")) e.versionDonnees = VERSION_DONNEES; },
+  // 6 : succès à compteur ou à drapeau (v5.6). Un état d’avant n’a ni changements de langue ni drapeaux : on part de 0 et de {} (migrer() ajoute déjà les valeurs par défaut ; on garantit ici les types).
+  6: e => { if (!Number.isFinite(+e.changementsLangue)) e.changementsLangue = 0; if (!e.drapeaux || typeof e.drapeaux !== "object" || Array.isArray(e.drapeaux)) e.drapeaux = {}; }
 };
 // Amène l’état e au schéma actuel : ajoute les clés manquantes (valeurs par défaut), puis rejoue les migrations dans l’ordre.
 // « presentes » = clés réellement présentes dans les données d’origine, avant l’ajout des valeurs par défaut
@@ -163,7 +168,7 @@ function fusionner(base, moi, stocke) {
   const res = cloner(stocke);
   for (const k of Object.keys(DEFAUTS)) {
     if (memeValeur(moi[k], base[k])) continue;                       // non modifié par cet onglet
-    if (k === "n" || k === "succes") {
+    if (k === "n" || k === "succes" || k === "drapeaux") {
       for (const sk of new Set([...Object.keys(moi[k] || {}), ...Object.keys(base[k] || {})]))
         if (!memeValeur(moi[k][sk], base[k][sk])) { if (moi[k][sk] === undefined) delete res[k][sk]; else res[k][sk] = moi[k][sk]; }
     } else if (k === "historique") {
@@ -1104,6 +1109,13 @@ function appliquerNoel() {
   majPied();
 }
 
+// Drapeau d'un succès à date (ex. image de bilan générée) : enregistré une fois, jamais retiré
+function marquerDrapeau(nom) {
+  synchroniser();
+  if (etat.drapeaux[nom]) return;
+  etat.drapeaux[nom] = true; sauver(); verifierSucces();
+}
+
 // ===== Étape 9 : FAQ, « d’où vient ce chiffre ? », bandeau de changement de données =====
 // FAQ : le contenu (js/faq.js, sans aucun chiffre écrit en dur) est construit ici ; tous les textes viennent du site, jamais de l’utilisateur.
 function initFaq() {
@@ -1360,11 +1372,11 @@ $("#btn-outils").addEventListener("click", () => basculerOutils());
 $("#btn-curseur").addEventListener("click", () => { etat.curseur = !etat.curseur; sauver(); appliquerCurseur(); });
 appliquerCurseur();
 window.addEventListener("pagehide", () => enregistrerPoint());
-$("#btn-theme").addEventListener("click", () => { etat.theme = themeSuivant(etat.theme); sauver(); appliquerTheme(); });
+$("#btn-theme").addEventListener("click", () => { etat.theme = themeSuivant(etat.theme); sauver(); appliquerTheme(); verifierSucces(); });
 requeteSombre.addEventListener("change", appliquerTheme);
 $("#btn-noel").addEventListener("click", () => { etat.noel = !etat.noel; sauver(); appliquerNoel(); });
 $("#btn-argent").addEventListener("click", () => { etat.argent = !etat.argent; sauver(); majFond(); });
-$("#btn-langue").addEventListener("click", () => { etat.lang = LANG === "en" ? "fr" : "en"; sauver(); location.reload(); });
+$("#btn-langue").addEventListener("click", () => { synchroniser(); etat.changementsLangue = (etat.changementsLangue || 0) + 1; etat.lang = LANG === "en" ? "fr" : "en"; sauver(); location.reload(); });   // le succès « Polyglotte » est vérifié au rechargement
 $("#btn-sauver").addEventListener("click", exporter);
 $("#btn-importer").addEventListener("click", () => $("#fichier").click());
 $("#fichier").addEventListener("change", e => {
@@ -1380,6 +1392,7 @@ const aujourdhui = jourLocal();
 if (!etat.jours.includes(aujourdhui)) etat.jours = etat.jours.concat(aujourdhui).slice(-60);
 if (!etat.pagesVues.includes(page)) etat.pagesVues.push(page);
 if (new Date().getHours() < 5) etat.nuit = true;
+if (jourNoel25()) etat.drapeaux.noel = true;               // succès secret « Père Noël » : le drapeau est enregistré à l’ouverture du site
 sauver();
 
 // Plusieurs onglets : on suit les modifications faites ailleurs, sans jamais écraser les données des autres
@@ -1409,4 +1422,4 @@ afficherRappel();
 afficherBandeauNoel();
 afficherBandeauDonnees();
 verifierRappelRetrait();
-setInterval(verifierRappelRetrait, 30000);
+setInterval(() => { verifierRappelRetrait(); verifierSucces(); }, 30000);   // le loyer estimé grandit sans sauvegarde : « Prêt à retirer » est revérifié toutes les 30 s

@@ -60,7 +60,7 @@ module.exports = function (h) {
     test("rappelFait : texte court seulement", () => { egal(valide("rappelFait", "5|2026-12-10T12:00:00.000Z"), "5|2026-12-10T12:00:00.000Z"); egal(valide("rappelFait", "x".repeat(81)), undefined); egal(valide("rappelFait", 5), undefined); });
     test("une sauvegarde v5.3.6 (sans ces clés) s'importe : valeurs par défaut, rien de perdu", () => {
       const e = run("etatDepuisSauvegarde")({ n: { commune: 12 }, badges: 3, schema: 4, noel: true }, { lang: "fr", menu: null }, { rejets: 0 });
-      egal(e.theme, "auto"); egal(e.rappelRetrait, false); egal(e.noelPropose, 0); egal(e.n.commune, 12); egal(e.badges, 3); egal(e.noel, true); egal(e.schema, 5);
+      egal(e.theme, "auto"); egal(e.rappelRetrait, false); egal(e.noelPropose, 0); egal(e.n.commune, 12); egal(e.badges, 3); egal(e.noel, true); egal(e.schema, 6);
     });
     test("import : le thème et le rappel restent ceux de l'appareil", () => {
       const e = run("etatDepuisSauvegarde")({ n: { commune: 1 }, theme: "sombre", rappelRetrait: true, rappelFait: "a|b" }, { lang: "fr", menu: null, theme: "clair", rappelRetrait: false, rappelFait: "" }, { rejets: 0 });

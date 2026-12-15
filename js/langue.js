@@ -552,6 +552,37 @@ Object.assign(EN, {
  "Le loyer s’accumule dans l’app. Tu peux le convertir en Atlas Bucks, à raison de {AB_PAR_USD} AB pour un dollar, ou le retirer en argent réel. Les montants minimums sont indiqués sur la page Mon compte avec leur source : vérifie-les dans l’app.": "Rent accumulates in the app. You can convert it into Atlas Bucks, at {AB_PAR_USD} AB per dollar, or withdraw it as real money. Minimum amounts are shown on the My account page with their source: check them in the app."
 });
 
+Object.assign(EN, {
+ "Avoir {0} parcelles.": "Own {0} parcels.",
+ "Hameau": "Hamlet", "Village": "Village", "Province": "Province", "Empire": "Empire",
+ "Chasseur d’or": "Gold hunter",
+ "Avoir 10 parcelles légendaires.": "Own 10 Legendary parcels.",
+ "Premier palier franchi": "First tier crossed",
+ "Atteindre le deuxième palier du tableau de boost de ton pays.": "Reach the second tier of your country’s boost table.",
+ "Sans limite": "No limit",
+ "Atteindre le dernier palier (sans limite) du tableau de boost de ton pays.": "Reach the last tier (no limit) of your country’s boost table.",
+ "Baroudeur": "Adventurer",
+ "Avoir 61 badges.": "Own 61 badges.",
+ "Un vrai complément": "A real side income",
+ "Gagner l’équivalent de 100 € par mois.": "Earn $100 per month.",
+ "Coup de pouce doré": "Golden boost",
+ "Améliorer au moins une parcelle en Légendaire.": "Upgrade at least one parcel to Legendary.",
+ "Prêt à retirer": "Ready to withdraw",
+ "Atteindre l’objectif de retrait fixé sur la page Mon compte.": "Reach the withdrawal goal set on the My account page.",
+ "Polyglotte": "Polyglot",
+ "Changer trois fois de langue.": "Switch language three times.",
+ "Côté obscur": "Dark side",
+ "Activer le thème sombre.": "Turn on the dark theme.",
+ "Sur le grand écran": "On the big screen",
+ "Générer une image de ton bilan.": "Generate an image of your report.",
+ "Complétiste": "Completionist",
+ "Débloquer tous les succès non secrets.": "Unlock every non-secret achievement.",
+ "La réponse": "The answer",
+ "Avoir exactement 42 parcelles.": "Own exactly 42 parcels.",
+ "Père Noël": "Santa Claus",
+ "Ouvrir le site le 25 décembre.": "Open the site on December 25."
+});
+
 const tr = s => (LANG === "en" && Object.prototype.hasOwnProperty.call(EN, s)) ? EN[s] : s;
 
 // Traduit les textes déjà présents dans les pages HTML (les textes créés par le JavaScript passent par tr())

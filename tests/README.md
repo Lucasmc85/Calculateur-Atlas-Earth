@@ -36,6 +36,8 @@ au DOM avant cette ligne dans `app.js`.
 
 - `tests/etape9.js` : FAQ (gabarits sans aucun chiffre, tous les nombres rendus en FR et EN se déduisent de `data.js`, `faq.html` sans chiffre), date des données (`DATE_DONNEES`, `VERSION_DONNEES`), détecteur de changement de données et sa migration (schéma 5).
 
+- `tests/etape10.js` : les 49 succès (id uniques, les 32 d'avant intacts, traductions EN, seuils croissants), chaque nouveau succès à son seuil exact, paliers lus dans le tableau de boost du pays, « Complétiste » évalué en dernier, secrets masqués, `changementsLangue` et `drapeaux` (validation, fusion entre onglets, migration 6).
+
 ## Ajouter un test
 
 Dans `tests/run.js`, ajoute un `test("nom", () => { … })` dans un groupe `g("…", () => { … })` avec `egal(obtenu, attendu)`,

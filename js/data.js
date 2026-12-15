@@ -11,7 +11,7 @@ const NOMS = { commune: tr("⚪ Communes"), rare: tr("🔵 Rares"), epique: tr("
 // Paliers de badges : [à partir de X badges, bonus de loyer]
 const PALIERS_BADGES = [[1, 0.05], [11, 0.10], [31, 0.15], [61, 0.20], [101, 0.25]];
 
-const VERSION = "5.5";
+const VERSION = "5.6";
 
 // Date de la dernière vérification des taux, paliers et coûts dans le centre d’aide officiel : affichée dans le pied de page de chaque page et sur la page Infos.
 const DATE_DONNEES = "2026-12-02T12:00:00Z";

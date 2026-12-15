@@ -76,10 +76,10 @@ module.exports = function (h) {
       egal(Val.versionDonnees("2026-12-02"), "2026-12-02"); for (const x of ["<b>x</b>", "x".repeat(41), 5, null, "a b"]) egal(Val.versionDonnees(x), undefined, String(x));
     });
     test("sauvegarde d'avant (schéma 4, avec données, sans version) : migrée à la version courante, donc aucun bandeau à la mise à jour du site", () => {
-      const e = importe({ schema: 4, badges: 3 }); egal(e.versionDonnees, V); egal(e.schema, 5); egal(calc.donneesChangees(e, V), false);
+      const e = importe({ schema: 4, badges: 3 }); egal(e.versionDonnees, V); egal(e.schema, 6); egal(calc.donneesChangees(e, V), false);
     });
     test("nouveau visiteur (aucune donnée) : version vide → « premiere »", () => { const s = charger(); egal(s.run("etat.versionDonnees"), ""); egal(s.calc.donneesChangees(s.run("etat"), V), "premiere"); });
-    test("stockage d'avant avec données : migré au chargement", () => { const s = charger(JSON.stringify({ n: { commune: 8 }, schema: 4 })); egal(s.run("etat.versionDonnees"), V); egal(s.run("etat.schema"), 5); });
+    test("stockage d'avant avec données : migré au chargement", () => { const s = charger(JSON.stringify({ n: { commune: 8 }, schema: 4 })); egal(s.run("etat.versionDonnees"), V); egal(s.run("etat.schema"), 6); });
     test("une version plus ancienne déjà mémorisée n'est pas écrasée par la migration : le bandeau s'affichera", () => {
       const s = charger(JSON.stringify({ n: { commune: 8 }, schema: 4, versionDonnees: "2025-01-01" })); egal(s.run("etat.versionDonnees"), "2025-01-01"); egal(s.calc.donneesChangees(s.run("etat"), V), "changee");
     });

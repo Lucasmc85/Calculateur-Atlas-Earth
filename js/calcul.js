@@ -343,5 +343,13 @@ function donneesChangees(e = etat, versionCourante = VERSION_DONNEES) {
   return !v ? "premiere" : v !== versionCourante ? "changee" : false;
 }
 
+// ===== Étape 10 : aides pour les succès =====
+// Début du 2e palier et du dernier palier du tableau de boost du pays choisi (null si le tableau a moins de 2 paliers : pas de succès de palier sans palier à franchir).
+function seuilsPaliersBoost(e = etat, paliers = paliersActifs(e)) {
+  return paliers.length >= 2 ? { deuxieme: paliers[1][0], dernier: paliers[paliers.length - 1][0] } : { deuxieme: null, dernier: null };
+}
+// Le 25 décembre (date locale) : sert au succès secret « Père Noël » (drapeau enregistré à l'ouverture du site)
+function jourNoel25(now = Date.now()) { const d = new Date(now); return d.getMonth() === 11 && d.getDate() === 25; }
+
 // Pour les tests Node : tests/run.js charge ce fichier et lit module.exports
-if (typeof module !== "undefined") module.exports = { donneesChangees, themeSombre, themeSuivant, noelProposable, signatureRappel, rappelRetraitDu, rappelSauvegardeDu, lireTauxFrankfurter, csvHistorique, lignesBilan, loyerEstime, tableauDeBord, nombreSur, paysParId, paysParDefaut, validerTableauBoost, paliersDepuisLignes, lignesDepuisPaliers, paliersActifs, nbParcelles, bonusBadges, multiplicateur, loyerBase, parJour, srbJoursBrut, jourMoyen, bilan, cibleParJour, paliersBoost, rendementMoyen, besoinParcelles, copieEtat, copieSimulation, revenuJour, etatApresAchat, prochainPalier, analyserAchats, resumeEtat, comparerSimulation };
+if (typeof module !== "undefined") module.exports = { seuilsPaliersBoost, jourNoel25, donneesChangees, themeSombre, themeSuivant, noelProposable, signatureRappel, rappelRetraitDu, rappelSauvegardeDu, lireTauxFrankfurter, csvHistorique, lignesBilan, loyerEstime, tableauDeBord, nombreSur, paysParId, paysParDefaut, validerTableauBoost, paliersDepuisLignes, lignesDepuisPaliers, paliersActifs, nbParcelles, bonusBadges, multiplicateur, loyerBase, parJour, srbJoursBrut, jourMoyen, bilan, cibleParJour, paliersBoost, rendementMoyen, besoinParcelles, copieEtat, copieSimulation, revenuJour, etatApresAchat, prochainPalier, analyserAchats, resumeEtat, comparerSimulation };

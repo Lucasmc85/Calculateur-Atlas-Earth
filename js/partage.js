@@ -132,7 +132,7 @@ function initPartage() {
   carte.addEventListener("change", e => { if (e.target.matches(".cases input")) dessiner(); });
   document.addEventListener("input", () => { if (ouvert()) dessiner(); });
   document.addEventListener("click", e => { if (ouvert() && e.target.closest("#btn-noel")) dessiner(); });   // après le gestionnaire du bouton Noël : etat.noel est à jour
-  $("#partage-dl").addEventListener("click", async () => { const b = await blob(); if (b) telecharger("bilan-atlas-earth.png", b); });
+  $("#partage-dl").addEventListener("click", async () => { const b = await blob(); if (b) { telecharger("bilan-atlas-earth.png", b); marquerDrapeau("bilan"); } });
   try {
     if (navigator.share && navigator.canShare && navigator.canShare({ files: [new File([""], "a.png", { type: "image/png" })] })) {
       const bt = $("#partage-share");
@@ -140,7 +140,7 @@ function initPartage() {
       bt.addEventListener("click", async () => {
         const b = await blob();
         if (!b) return;
-        try { await navigator.share({ files: [new File([b], "bilan-atlas-earth.png", { type: "image/png" })], title: tr("Mon bilan Atlas Earth") }); } catch (e) {}   // annulation : rien à faire
+        try { await navigator.share({ files: [new File([b], "bilan-atlas-earth.png", { type: "image/png" })], title: tr("Mon bilan Atlas Earth") }); marquerDrapeau("bilan"); } catch (e) {}   // annulation : rien à faire
       });
     }
   } catch (e) {}
