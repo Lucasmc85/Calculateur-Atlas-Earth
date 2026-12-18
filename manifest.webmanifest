@@ -1,0 +1,19 @@
+{
+  "name": "Calculateur Atlas Earth",
+  "short_name": "Atlas Calc",
+  "description": "Calculateur non officiel pour les joueurs d’Atlas Earth : loyers, boosts, badges, objectifs et suivi du compte.",
+  "start_url": "index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "fr",
+  "background_color": "#d9e5db",
+  "theme_color": "#2f9e62",
+  "categories": ["games", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

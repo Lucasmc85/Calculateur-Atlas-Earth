@@ -1116,6 +1116,30 @@ function marquerDrapeau(nom) {
   etat.drapeaux[nom] = true; sauver(); verifierSucces();
 }
 
+// ===== Étape 11 : hors ligne (PWA) et mises à jour =====
+// Bandeau « nouvelle version » : le service worker a pris la main avec des fichiers plus récents ; la page affichée est encore l’ancienne jusqu’au rechargement.
+function afficherBandeauMaj() {
+  if (document.getElementById("bandeau-maj")) return;
+  const r = document.createElement("div");
+  r.id = "bandeau-maj"; r.className = "info rappel"; r.setAttribute("role", "status");
+  r.innerHTML = "<span>🆕 " + tr("Nouvelle version disponible.") + "</span><button type='button' id='maj-recharger'>" + tr("Recharger") + "</button>";
+  $("main").insertBefore(r, $("main").firstChild);
+  $("#maj-recharger").addEventListener("click", () => location.reload());
+}
+// Le service worker est à la racine du site (service-worker.js) : chemin relatif et périmètre « ./ », donc limité au dossier du site sur GitHub Pages.
+// Il ne fonctionne qu’en https (ou localhost) ; sans lui le site marche normalement.
+function enregistrerServiceWorker() {
+  if (!("serviceWorker" in navigator) || !(location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) return;
+  const avaitUnControleur = !!navigator.serviceWorker.controller;       // faux à la toute première visite : pas de bandeau quand le service worker s’installe pour la première fois
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (avaitUnControleur) afficherBandeauMaj(); });
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("service-worker.js", { scope: "./", updateViaCache: "none" }).then(reg => {
+      reg.update().catch(() => {});                                      // cherche une nouvelle version à chaque ouverture…
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });   // …et quand on revient sur l’onglet
+    }).catch(() => {});
+  });
+}
+
 // ===== Étape 9 : FAQ, « d’où vient ce chiffre ? », bandeau de changement de données =====
 // FAQ : le contenu (js/faq.js, sans aucun chiffre écrit en dur) est construit ici ; tous les textes viennent du site, jamais de l’utilisateur.
 function initFaq() {
@@ -1422,4 +1446,5 @@ afficherRappel();
 afficherBandeauNoel();
 afficherBandeauDonnees();
 verifierRappelRetrait();
-setInterval(() => { verifierRappelRetrait(); verifierSucces(); }, 30000);   // le loyer estimé grandit sans sauvegarde : « Prêt à retirer » est revérifié toutes les 30 s
+setInterval(() => { verifierRappelRetrait(); verifierSucces(); }, 30000);
+enregistrerServiceWorker();   // le loyer estimé grandit sans sauvegarde : « Prêt à retirer » est revérifié toutes les 30 s

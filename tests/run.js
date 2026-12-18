@@ -9,9 +9,13 @@ const lire = f => fs.readFileSync(path.join(racine, f), "utf8");
 
 // ----- Mini outil de test -----
 let nbOk = 0, nbKo = 0, groupe = "";
+const attente = [];   // tests asynchrones (service worker simulé) : on attend leur fin avant d'afficher le résultat
 function test(nom, fn) {
-  try { fn(); nbOk++; }
-  catch (e) { nbKo++; console.log("  ✗ [" + groupe + "] " + nom + "\n      " + e.message); }
+  const g_ = groupe, echec = e => { nbKo++; console.log("  ✗ [" + g_ + "] " + nom + "\n      " + (e && e.message ? e.message : e)); };
+  try {
+    const r = fn();
+    if (r && typeof r.then === "function") attente.push(r.then(() => { nbOk++; }, echec)); else nbOk++;
+  } catch (e) { echec(e); }
 }
 function g(nom, fn) { groupe = nom; fn(); }
 function egal(a, b, msg) {
@@ -637,7 +641,10 @@ require("./bord.js")({ g, test, egal, proche, charger, compte, calc });
 require("./donnees.js")({ g, test, egal, proche, profond, charger, compte, calc, run });
 require("./etape9.js")({ g, test, egal, proche, profond, charger, compte, calc, run, lire });
 require("./etape10.js")({ g, test, egal, proche, profond, charger, compte, calc, run, lire });
+require("./etape11.js")({ g, test, egal, proche, profond, charger, compte, calc, run, lire });
 require("./etape8.js")({ g, test, egal, proche, profond, charger, compte, calc, run });
 
-console.log((nbKo ? "✗ " : "✓ ") + nbOk + " test(s) réussi(s)" + (nbKo ? ", " + nbKo + " en échec" : ""));
-process.exit(nbKo ? 1 : 0);
+Promise.all(attente).then(() => {
+  console.log((nbKo ? "✗ " : "✓ ") + nbOk + " test(s) réussi(s)" + (nbKo ? ", " + nbKo + " en échec" : ""));
+  process.exit(nbKo ? 1 : 0);
+});

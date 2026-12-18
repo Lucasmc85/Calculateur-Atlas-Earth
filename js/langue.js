@@ -583,6 +583,22 @@ Object.assign(EN, {
  "Ouvrir le site le 25 décembre.": "Open the site on December 25."
 });
 
+Object.assign(EN, {
+ "Nouvelle version disponible.": "New version available.",
+ "Recharger": "Reload",
+ "Calculateur Atlas Earth non officiel : saisis tes parcelles et tes badges pour voir ton loyer par seconde, par jour et par mois.": "Unofficial Atlas Earth calculator: enter your parcels and badges to see your rent per second, per day and per month.",
+ "Revenus de base et boostés d’Atlas Earth : loyer par seconde, heure, jour, mois et an, avec boost vidéo et Super Rent Boost.": "Base and boosted Atlas Earth income: rent per second, hour, day, month and year, with video boost and Super Rent Boost.",
+ "Combien de parcelles pour gagner l’objectif de revenu que tu choisis dans Atlas Earth ?": "How many parcels do you need to reach the income goal you choose in Atlas Earth?",
+ "Compare parcelles, badges et amélioration Légendaire dans Atlas Earth et simule ton compte avec « Et si… ».": "Compare parcels, badges and Legendary upgrades in Atlas Earth and simulate your account with “What if…”.",
+ "Suis l’évolution de tes parcelles et de ton revenu mensuel Atlas Earth, avec un point à chaque changement.": "Follow the progress of your parcels and your monthly Atlas Earth income, with a point at each change.",
+ "Tableaux du boost vidéo d’Atlas Earth par pays, avec ton palier surligné.": "Atlas Earth video boost tables by country, with your tier highlighted.",
+ "Paliers de badges d’Atlas Earth et bonus de loyer.": "Atlas Earth badge tiers and rent bonus.",
+ "Atlas Bucks dépensés, argent investi et retiré, objectif de retrait et valeur de ton compte Atlas Earth.": "Atlas Bucks spent, money invested and withdrawn, withdrawal goal and the value of your Atlas Earth account.",
+ "Tes succès sur le calculateur Atlas Earth : parcelles, badges, revenus et secrets.": "Your achievements on the Atlas Earth calculator: parcels, badges, income and secrets.",
+ "Glossaire et questions fréquentes sur Atlas Earth : AB, parcelles, badges, boost vidéo, Super Rent Boost.": "Glossary and frequently asked questions about Atlas Earth: AB, parcels, badges, video boost, Super Rent Boost.",
+ "Taux de loyer par rareté, sources et date de vérification des données du calculateur Atlas Earth.": "Rent rates by rarity, sources and verification date of the Atlas Earth calculator data."
+});
+
 const tr = s => (LANG === "en" && Object.prototype.hasOwnProperty.call(EN, s)) ? EN[s] : s;
 
 // Traduit les textes déjà présents dans les pages HTML (les textes créés par le JavaScript passent par tr())
@@ -603,4 +619,6 @@ function traduirePage() {
     }
   }
   if (Object.prototype.hasOwnProperty.call(EN, document.title)) document.title = EN[document.title];
+  const desc = document.querySelector('meta[name=description]');
+  if (desc && Object.prototype.hasOwnProperty.call(EN, desc.content)) desc.content = EN[desc.content];
 }
